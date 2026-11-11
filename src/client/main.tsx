@@ -22,6 +22,7 @@ import { useDialog } from "./useDialog.js";
 import { AppearanceSettings, ThemeSwitcher, useTheme } from "./theme.js";
 import type { ThemeControls } from "./theme.js";
 import "./styles.css";
+import "./workspace-data-status.css";
 import "./welcome.css";
 import "./delivery-preview.css";
 

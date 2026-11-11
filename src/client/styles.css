@@ -470,39 +470,6 @@ code { font-size: .93em; }
 .empty-state strong { color: var(--ink-strong); font-size: 13px; font-weight: 500; }
 .empty-state p { max-width: 310px; margin-top: 6px; font-size: 11px; line-height: 1.7; }
 
-/* Explain missing data and expose the last GitHub synchronization in every view. */
-.workspace-data-status { padding: 18px 20px; margin: 20px 0 0; }
-.data-status-main { display: flex; align-items: flex-start; gap: 13px; }
-.data-status-icon { display: grid; flex-shrink: 0; place-items: center; width: 34px; height: 34px; color: var(--blue); background: var(--blue-wash); border: 1px solid var(--blue-border); border-radius: 9px; }
-.workspace-data-status.has-error .data-status-icon { color: var(--red); background: var(--red-wash); border-color: var(--red-border); }
-.data-status-copy { flex: 1; min-width: 0; }
-.data-status-copy h2 { color: var(--ink-strong); font-size: 14px; font-weight: 500; }
-.data-status-copy > p { max-width: 760px; margin-top: 7px; color: var(--muted); font-size: 12px; line-height: 1.8; overflow-wrap: anywhere; }
-.data-status-summary { display: flex; flex-wrap: wrap; gap: 5px 15px; margin-top: 7px; color: var(--muted); font-size: 10px; line-height: 1.8; }
-.data-status-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 9px 14px; }
-.data-status-actions > .text-link { font-size: 11px; }
-.workspace-data-status.expanded .data-status-main { flex-wrap: wrap; }
-.workspace-data-status.expanded .data-status-copy { flex-basis: calc(100% - 47px); }
-.workspace-data-status.expanded .data-status-actions { margin: 4px 0 0 47px; }
-.data-status-details { margin-top: 12px; color: var(--muted); font-size: 10px; }
-.data-status-details > summary { width: fit-content; cursor: pointer; }
-.data-status-details > ul { padding: 0; margin: 12px 0 0; list-style: none; }
-.data-status-details li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
-.data-status-details li > div, .data-status-details li > span { min-width: 0; }
-.data-status-details strong { color: var(--ink-strong); font-weight: 500; overflow-wrap: anywhere; }
-.data-status-details li span { display: block; line-height: 1.8; }
-.data-status-project-error { max-width: 650px; color: var(--red); overflow-wrap: anywhere; }
-@media (max-width: 900px) {
-  .workspace-data-status.compact .data-status-main { flex-wrap: wrap; }
-  .workspace-data-status.compact .data-status-copy { flex-basis: calc(100% - 47px); }
-  .workspace-data-status.compact .data-status-actions { margin-left: 47px; }
-}
-@media (max-width: 600px) {
-  .workspace-data-status { padding: 16px; }
-  .workspace-data-status.expanded .data-status-actions, .workspace-data-status.compact .data-status-actions { margin-left: 0; }
-  .data-status-actions > .button { min-height: 38px; padding: 0 12px; font-size: 11px; }
-  .data-status-details li { flex-direction: column; gap: 4px; }
-}
 .error-notice, .success-notice { display: flex; align-items: flex-start; gap: 9px; padding: 12px 14px; color: var(--red); background: var(--red-wash); border: 1px solid var(--red-border); border-radius: 10px; font-size: 12px; line-height: 1.6; }
 .error-notice > svg, .success-notice > svg { flex-shrink: 0; margin-top: 2px; }
 .error-notice button, .success-notice button { display: grid; place-items: center; margin-left: auto; padding: 2px; color: inherit; background: transparent; border: 0; }
