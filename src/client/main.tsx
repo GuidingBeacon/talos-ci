@@ -12,6 +12,8 @@ import type { Workspace } from "../shared/accounts.js";
 import { APP_NAME, APP_TAGLINE } from "../shared/branding.js";
 import { AccountSettings, GitHubAdminSetup, GitHubSetupDialog, RepositoryPicker, WorkspaceDialog, WorkspaceSwitcher } from "./AccountSetup.js";
 import { AccountSetupGate, workspaceIsReady } from "./AccountSetupGate.js";
+import { WorkspaceDataStatus } from "./WorkspaceDataStatus.js";
+import type { WorkspaceDataLoad } from "./WorkspaceDataStatus.js";
 import { api, getWorkspaceScope, setWorkspaceScope } from "./api.js";
 import { TalosMark } from "./TalosMark.js";
 import { Welcome } from "./Welcome.js";
@@ -196,6 +198,7 @@ function App() {
   const [view, setView] = useState<View>("overview");
   const [demo, setDemo] = useState(false);
   const [dataset, setDataset] = useState<Dataset>(emptyData);
+  const [dataLoad, setDataLoad] = useState<WorkspaceDataLoad>({ key: "", status: "loading", loadedAt: null, message: "" });
   const [allOverview, setAllOverview] = useState<{ runs: Run[]; pulls: Pull[] }>({ runs: [], pulls: [] });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -222,11 +225,18 @@ function App() {
   const activeProject = useMemo(() => demo && selectedId === demoProject.id ? demoProject : projects.find((project) => project.id === selectedId) ?? null, [demo, projects, selectedId]);
   const selectedRunProject = useMemo(() => projects.find((project) => project.id === selectedRun?.projectId) ?? activeProject, [activeProject, projects, selectedRun?.projectId]);
   const projectIdsKey = projects.map((project) => project.id).join(",");
+  const projectNamesKey = JSON.stringify(projects.map((project) => [project.id, project.fullName]));
+  const projectNames = useMemo(() => new Map<string, string>(JSON.parse(projectNamesKey)), [projectNamesKey]);
   const projectIds = useMemo(() => selectedId === "all" ? (projectIdsKey ? projectIdsKey.split(",") : []) : [selectedId], [projectIdsKey, selectedId]);
+  const dataKey = `${workspace?.id ?? ""}:${selectedId}`;
+  const currentDataLoad: WorkspaceDataLoad = dataLoad.key === dataKey ? dataLoad : { key: dataKey, status: "loading", loadedAt: null, message: "" };
+  const dataAvailable = demo || Boolean(currentDataLoad.loadedAt);
+  const scopedProjects = selectedId === "all" ? projects : projects.filter((project) => project.id === selectedId);
+  const dataHasError = currentDataLoad.status === "error" || scopedProjects.some((project) => project.sync?.status === "error");
   const selectedProjectName = activeProject?.fullName ?? (selectedId === "all" ? "All repositories" : "Choose a project");
-  const displayRuns = demo ? demoRuns : dataset.runs;
-  const displayPulls = demo ? demoPulls : dataset.pulls;
-  const displayWorkflows = demo ? demoWorkflows : dataset.workflows;
+  const displayRuns = demo ? demoRuns : dataAvailable ? dataset.runs : [];
+  const displayPulls = demo ? demoPulls : dataAvailable ? dataset.pulls : [];
+  const displayWorkflows = demo ? demoWorkflows : dataAvailable ? dataset.workflows : [];
 
   const applyBootstrap = useCallback((bootstrap: Bootstrap) => {
     const nextScope = bootstrap.workspace?.id ?? "";
@@ -278,13 +288,15 @@ function App() {
       setAllOverview({ runs: [], pulls: [] });
       return;
     }
-    setError("");
+    setDataLoad((current) => ({ key: dataKey, status: "loading", loadedAt: current.key === dataKey ? current.loadedAt : null, message: "" }));
     try {
+      let syncFailure: unknown;
       if (forceSync) {
-        await Promise.all(projectIds.map((id) => api(`/api/projects/${encodeURIComponent(id)}/sync`, { method: "POST" })));
+        try { await Promise.all(projectIds.map((id) => api(`/api/projects/${encodeURIComponent(id)}/sync`, { method: "POST" }))); }
+        catch (reason) { syncFailure = reason; }
         if (!isCurrent()) return;
       }
-      const responses = await Promise.all(projectIds.map(async (id) => {
+      const [dataResult, metadataResult] = await Promise.allSettled([Promise.all(projectIds.map(async (id) => {
         const base = `/api/projects/${encodeURIComponent(id)}`;
         const [workflows, runs, pulls, activity] = await Promise.all([
           api<WorkflowDefinition[]>(`${base}/workflows`),
@@ -292,15 +304,18 @@ function App() {
           api<Pull[]>(`${base}/pulls`),
           api<ActivityItem[]>(`${base}/activity`),
         ]);
-        const projectName = projects.find((project) => project.id === id)?.fullName;
+        const projectName = projectNames.get(id);
         return {
           workflows: workflows.map((workflow) => ({ ...workflow, projectId: id, projectName })),
           runs: runs.map((run) => ({ ...run, projectId: id, projectName })),
           pulls: pulls.map((pull) => ({ ...pull, projectId: id, projectName })),
           activity: activity.map((item) => ({ ...item, projectName })),
         };
-      }));
+      })), api<Bootstrap>(`/api/bootstrap?workspace=${encodeURIComponent(scope)}`)]);
       if (!isCurrent()) return;
+      if (metadataResult.status === "fulfilled") setProjects(metadataResult.value.projects);
+      if (dataResult.status === "rejected") throw dataResult.reason;
+      const responses = dataResult.value;
       if (selectedId === "all") {
         setAllOverview({
           runs: responses.flatMap((result) => result.runs),
@@ -311,14 +326,12 @@ function App() {
         setDataset(responses[0] ?? emptyData);
         setAllOverview({ runs: responses[0]?.runs ?? [], pulls: responses[0]?.pulls ?? [] });
       }
-      if (forceSync) {
-        const bootstrap = await api<Bootstrap>("/api/bootstrap");
-        if (isCurrent()) setProjects(bootstrap.projects);
-      }
+      const failure = syncFailure ?? (metadataResult.status === "rejected" ? metadataResult.reason : undefined);
+      setDataLoad({ key: dataKey, status: failure ? "error" : "ready", loadedAt: new Date().toISOString(), message: failure ? failure instanceof Error ? failure.message : "Could not synchronize repository data." : "" });
     } catch (reason) {
-      if (isCurrent()) setError(reason instanceof Error ? reason.message : "Could not load repository data.");
+      if (isCurrent()) setDataLoad((current) => ({ key: dataKey, status: "error", loadedAt: current.key === dataKey ? current.loadedAt : null, message: reason instanceof Error ? reason.message : "Could not load repository data." }));
     }
-  }, [auth?.connected, demo, projectIds, projects, selectedId, workspaceReady]);
+  }, [auth?.connected, dataKey, demo, projectIds, projectNames, selectedId, workspaceReady]);
 
   useEffect(() => { void fetchAuth().catch(() => {}); }, [fetchAuth]);
   useEffect(() => {
@@ -401,8 +414,7 @@ function App() {
 
   const refresh = async (hard = false) => {
     setBusy(true);
-    await loadWorkspace(hard);
-    setBusy(false);
+    try { await loadWorkspace(hard); } finally { setBusy(false); }
   };
   const selectWorkspace = async (id: string) => {
     dataRequest.current++;
@@ -555,8 +567,8 @@ function App() {
       <DeliveryPreview runs={demoRuns} pullCount={demoPulls.length} workflowCount={demoWorkflows.length} />
     } />;
 
-  const runsForOverview = selectedId === "all" && !demo ? allOverview.runs : displayRuns;
-  const pullsForOverview = selectedId === "all" && !demo ? allOverview.pulls : displayPulls;
+  const runsForOverview = !dataAvailable ? [] : selectedId === "all" && !demo ? allOverview.runs : displayRuns;
+  const pullsForOverview = !dataAvailable ? [] : selectedId === "all" && !demo ? allOverview.pulls : displayPulls;
   const nav: { id: View; label: string; icon: React.ReactNode }[] = [
     { id: "overview", label: "Overview", icon: <Activity size={17} /> },
     { id: "executions", label: "Executions", icon: <TerminalSquare size={17} /> },
@@ -618,7 +630,7 @@ function App() {
           <div className="top-actions">
             <ThemeSwitcher theme={theme} />
             {demo && <span className="mode-pill"><CircleDashed size={13} /> DEMO DATA</span>}
-            {!demo && <span className="live-pill"><span /> LIVE SYNC</span>}
+            {!demo && <span className={`live-pill ${dataHasError ? "has-error" : currentDataLoad.status === "loading" ? "is-loading" : ""}`}><span /> {dataHasError ? "SYNC ISSUE" : currentDataLoad.status === "loading" ? "LOADING DATA" : "CONNECTED"}</span>}
             <IconButton label="Open workspace assistant" onClick={() => setDrawer(drawer === "assistant" ? null : "assistant")}><Sparkles size={16} /></IconButton>
             {!demo && <button className="icon-button" aria-label="Synchronize project" title="Synchronize project" disabled={busy || !projects.length} onClick={() => void refresh(true)}><RefreshCw size={17} className={busy ? "spin" : ""} /></button>}
             <span className="top-divider" />
@@ -629,11 +641,13 @@ function App() {
           {notice && <div className="success-notice" role="status"><CheckCircle2 size={16} /><span>{notice.message}</span>{notice.url && <a href={notice.url} target="_blank" rel="noreferrer">Open PR <ExternalLink size={12} /></a>}<button aria-label="Dismiss notification" onClick={() => setNotice(null)}><X size={14} /></button></div>}
           {error && <ErrorNotice text={error} onDismiss={() => setError("")} />}
           {demo && <div className="workspace-demo"><span><CircleDashed size={14} /><strong>Read-only demo</strong><span>Exploring with sample data</span></span><button onClick={exitDemo}>Connect your GitHub <ArrowUpRight size={13} /></button></div>}
-              <WorkspaceHeader name={selectedProjectName} project={activeProject} runs={runsForOverview} pulls={pullsForOverview} workflows={displayWorkflows} projectCount={demo ? 1 : projects.length} onView={switchView} onAssistant={() => setDrawer("assistant")} />
+              <WorkspaceHeader available={dataAvailable} name={selectedProjectName} project={activeProject} runs={runsForOverview} pulls={pullsForOverview} workflows={displayWorkflows} projectCount={demo ? 1 : projects.length} onView={switchView} onAssistant={() => setDrawer("assistant")} />
               <nav className="workspace-tabs" aria-label="Repository views">{nav.map((item) => {
                 const count = item.id === "executions" ? displayRuns.length : item.id === "workflows" ? displayWorkflows.length : item.id === "pulls" ? displayPulls.length : 0;
                 return <button key={item.id} aria-current={view === item.id ? "page" : undefined} onClick={() => switchView(item.id)}>{item.label}{count > 0 && <span>{count}</span>}</button>;
               })}</nav>
+              {!demo && (view !== "settings" || dataHasError) && <WorkspaceDataStatus view={view === "settings" ? "overview" : view} projects={scopedProjects} loading={currentDataLoad.status === "loading" || busy} loaded={dataAvailable} error={currentDataLoad.message} counts={{ workflows: displayWorkflows.length, runs: displayRuns.length, pulls: displayPulls.length, activity: dataAvailable ? dataset.activity.length : 0 }} onSync={() => void refresh(true)} onWorkflows={() => switchView("workflows")} onAccess={() => switchView("settings")} />}
+              {(dataAvailable || view === "settings") && <>
               {view === "overview" && <Overview key={`${workspace?.id}:${selectedId}`} runs={runsForOverview} pulls={pullsForOverview} workflows={displayWorkflows} onView={switchView} onRun={showRun} onPull={(pull) => window.open(asText(pull.html_url), "_blank", "noopener,noreferrer")} />}
               {view === "executions" && <Executions runs={displayRuns} search={search} setSearch={setSearch} filter={filter} setFilter={setFilter} timeRange={timeRange} setTimeRange={setTimeRange} onRun={showRun} />}
               {view === "workflows" && <Workflows workflows={displayWorkflows} demo={demo} onLaunch={(workflow) => void openDispatch(workflow)} onPrepare={(workflow) => void prepareDispatchPR(workflow)} onOpenRun={showRun} runs={displayRuns} />}
@@ -644,6 +658,7 @@ function App() {
                 { actor: "morgan", action: "Opened pull request", target: "PR #128", createdAt: new Date(Date.now() - 3 * 60 * 60_000).toISOString(), source: "GitHub", url: demoPulls[0]?.html_url },
               ] : dataset.activity} />}
               {view === "settings" && <Settings project={activeProject} demo={demo} theme={theme} installUrl={auth?.installUrl ?? null} onSync={() => void refresh(true)} account={<AccountSettings workspace={workspace} projects={projects} login={auth?.login ?? "GitHub"} demo={demo} appConfigured={auth?.appConfigured ?? false} onRename={renameWorkspace} onCreate={() => setWorkspaceOpen(true)} onSignOut={signOut} onConfigure={configureGitHub} onRepositories={chooseRepositories} onDisconnect={disconnectProject} onExitDemo={exitDemo} />} />}
+              </>}
         </div>
       </main>
       {drawer === "assistant" && <button className="assistant-scrim" aria-label="Close workspace assistant" onClick={() => setDrawer(null)} />}
@@ -733,8 +748,8 @@ function CommandPalette({ commands, onClose }: { commands: WorkspaceCommand[]; o
   </div>;
 }
 
-function WorkspaceHeader({ name, project, projectCount, runs, pulls, workflows, onView, onAssistant }: {
-  name: string; project: Project | null; projectCount: number; runs: Run[]; pulls: Pull[]; workflows: WorkflowDefinition[];
+function WorkspaceHeader({ available, name, project, projectCount, runs, pulls, workflows, onView, onAssistant }: {
+  available: boolean; name: string; project: Project | null; projectCount: number; runs: Run[]; pulls: Pull[]; workflows: WorkflowDefinition[];
   onView: (view: View, filter?: string) => void; onAssistant: () => void;
 }) {
   const active = runs.filter((run) => ["queued", "waiting", "in_progress"].includes(asText(run.status)));
@@ -748,15 +763,15 @@ function WorkspaceHeader({ name, project, projectCount, runs, pulls, workflows, 
       <span className="repository-avatar">{project ? <Github size={29} strokeWidth={1.5} /> : <GitFork size={28} strokeWidth={1.5} />}</span>
       <div className="repository-title-group">
         <div className="repository-title"><h1>{name}</h1><span className={`repo-health ${failed.length ? "attention" : runs.length ? "healthy" : "neutral"}`}><i />{failed.length ? "Needs attention" : runs.length ? "Looking good" : "Awaiting activity"}</span></div>
-        <p>{project ? <><GitBranch size={13} /> {project.defaultBranch}<span>·</span></> : <>{projectCount} repositories<span>·</span></>}{workflows.length} workflows<span>·</span>GitHub Actions</p>
+        <p>{project ? <><GitBranch size={13} /> {project.defaultBranch}<span>·</span></> : <>{projectCount} repositories<span>·</span></>}{available ? `${workflows.length} workflows` : "Awaiting workflow data"}<span>·</span>GitHub Actions</p>
       </div>
       <div className="repository-actions"><button className="assistant-trigger" onClick={onAssistant} aria-label="Ask about this repository" title="Repository evidence summary"><Sparkles size={18} /></button>{project && <a className="button secondary repository-link" href={`https://github.com/${project.fullName}`} target="_blank" rel="noreferrer"><Github size={16} /> View repository <ArrowUpRight size={14} /></a>}<Button variant="primary" onClick={() => onView("workflows")}><Play size={15} /> Run workflow</Button></div>
     </div>
     <div className="metric-grid">
-      <Metric icon={<Activity size={16} />} label="Active executions" value={String(active.length)} note={active.length ? "Running or waiting" : "No runs in progress"} tone="blue" onClick={() => onView("executions", "active")} />
-      <Metric icon={<AlertCircle size={16} />} label="Recent failures" value={String(failed.length)} note={failed.length ? "Ready to investigate" : "No failures reported"} tone={failed.length ? "red" : "green"} onClick={() => onView("executions", "failure")} />
-      <Metric icon={<GitPullRequest size={16} />} label="Open pull requests" value={String(pulls.length)} note={`${attention.length} need attention`} tone="violet" onClick={() => onView("pulls")} />
-      <Metric icon={<CheckCircle2 size={16} />} label="Workflow pass rate" value={passRate === null ? "—" : `${passRate}%`} note={`From ${completed.length} successful or failed runs`} tone="green" progress={passRate ?? 0} onClick={() => onView("executions")} />
+      <Metric icon={<Activity size={16} />} label="Active executions" value={available ? String(active.length) : "—"} note={!available ? "Waiting for repository data" : !runs.length ? "No workflow runs yet" : active.length ? "Running or waiting" : "No runs in progress"} tone="blue" onClick={() => onView("executions", "active")} />
+      <Metric icon={<AlertCircle size={16} />} label="Recent failures" value={available ? String(failed.length) : "—"} note={!available ? "Waiting for repository data" : !runs.length ? "No workflow runs yet" : failed.length ? "Ready to investigate" : "No failures reported"} tone={failed.length ? "red" : runs.length ? "green" : "blue"} onClick={() => onView("executions", "failure")} />
+      <Metric icon={<GitPullRequest size={16} />} label="Open pull requests" value={available ? String(pulls.length) : "—"} note={!available ? "Waiting for repository data" : pulls.length ? `${attention.length} need attention` : "No open pull requests"} tone="violet" onClick={() => onView("pulls")} />
+      <Metric icon={<CheckCircle2 size={16} />} label="Workflow pass rate" value={passRate === null ? "—" : `${passRate}%`} note={completed.length ? `From ${completed.length} successful or failed runs` : "No completed runs yet"} tone="blue" progress={passRate === null ? undefined : passRate} onClick={() => onView("executions")} />
     </div>
   </div>;
 }
@@ -789,6 +804,7 @@ function Overview({ runs, pulls, workflows, onView, onRun, onPull }: {
   const averageDuration = averageSeconds === null ? "—" : averageSeconds < 60 ? `${averageSeconds}s` : `${Math.floor(averageSeconds / 60)}m ${averageSeconds % 60}s`;
   const blockerRun = blockedPull ? linkedRun : latestFailure;
   const hasBlocker = Boolean(blockedPull || latestFailure);
+  const hasBlockerData = runs.length > 0 || pulls.length > 0;
   const inspectBlocker = () => {
     if (linkedRun) onRun(linkedRun);
     else if (blockedPull) onPull(blockedPull);
@@ -829,12 +845,12 @@ function Overview({ runs, pulls, workflows, onView, onRun, onPull }: {
         </Panel>}
 
         <Panel className="current-blocker-card">
-          <div className="dashboard-card-heading"><h2><Flag size={19} /> Current blocker</h2><span className={`blocker-state ${hasBlocker ? "open" : "clear"}`}><i />{hasBlocker ? "Open" : "Clear"}</span></div>
+          <div className="dashboard-card-heading"><h2><Flag size={19} /> Current blocker</h2><span className={`blocker-state ${hasBlocker ? "open" : hasBlockerData ? "clear" : "waiting"}`}><i />{hasBlocker ? "Open" : hasBlockerData ? "Clear" : "Awaiting data"}</span></div>
           {hasBlocker ? <>
             <div className="blocker-evidence"><Quote size={16} /><div><strong>{failedCheck ? asText(failedCheck.name, "A pull request check") : blockedPull?.mergeable === false ? "Merge conflicts reported" : `${latestFailure?.name ?? "Workflow"} #${latestFailure?.run_number} ended in failure`}</strong><p>{blockedPull ? <>PR #{blockedPull.number} · {blockedPull.title}</> : <>{latestFailure?.head_branch} · {relativeTime(latestFailure?.created_at)}</>}</p></div></div>
             <div className="blocker-next-step"><span><Sparkles size={12} /> Next step <small>Based on GitHub status</small></span><p>{blockerRun ? `Inspect run #${blockerRun.run_number} for available jobs and steps.` : "Open the pull request to review the reported checks."}{blockedPull?.mergeable === false ? " GitHub also reports merge conflicts." : ""}</p></div>
             <button className="text-link blocker-inspect" onClick={inspectBlocker}>{blockerRun ? statusClass(statusLabel(blockerRun)) === "failure" ? "Inspect failure" : "Inspect run" : "Open pull request"}<ArrowUpRight size={13} /></button>
-          </> : <div className="blocker-clear"><ShieldCheck size={20} /><p>No failed runs or merge conflicts are reported in the current snapshot.</p></div>}
+          </> : hasBlockerData ? <div className="blocker-clear"><ShieldCheck size={20} /><p>No failed runs or merge conflicts are reported in the current snapshot.</p></div> : <EmptyState icon={<CircleDashed size={18} />} title="No run or pull request data yet" text="Blocker status will appear after a workflow runs or a pull request is discovered." />}
         </Panel>
 
         <Panel className="repository-signals-card">
@@ -897,7 +913,7 @@ function Executions({ runs, search, setSearch, filter, setFilter, timeRange, set
     <Panel className="table-panel">
       <div className="table-toolbar"><div className="search-field"><Search size={16} /><input placeholder="Search runs, branches, commits, PRs…" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search executions" />{search && <IconButton label="Clear search" onClick={() => setSearch("")}><X size={14} /></IconButton>}</div><label className="filter-field"><ListFilter size={15} /><span>Status</span><select value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Filter by status">{Object.entries(options).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><ChevronDown size={14} /></label><label className="filter-field"><Clock3 size={14} /><span>Time</span><select value={timeRange} onChange={(event) => setTimeRange(event.target.value)} aria-label="Filter by time range"><option value="24h">Last 24 hours</option><option value="7d">Last 7 days</option><option value="30d">Last 30 days</option><option value="all">Any time</option></select><ChevronDown size={14} /></label><span className="table-count" role="status">{visible.length} of {runs.length} runs</span></div>
       <div className="execution-table"><ExecutionTableHeader />
-        {visible.length ? visible.map((run) => <ExecutionRow key={run.id} run={run} onClick={() => onRun(run)} />) : <div className="table-empty"><EmptyState icon={<Search size={18} />} title="No matching executions" text={runs.length ? "Try another search or clear your filters to see all runs." : "New workflow runs will appear here after synchronization."} />{runs.length > 0 && <Button onClick={() => { setSearch(""); setFilter("all"); setTimeRange("all"); }}>Clear all filters <X size={14} /></Button>}</div>}
+        {visible.length ? visible.map((run) => <ExecutionRow key={run.id} run={run} onClick={() => onRun(run)} />) : <div className="table-empty"><EmptyState icon={<Search size={18} />} title={runs.length ? "No matching executions" : "No executions yet"} text={runs.length ? "Try another search or clear your filters to see all runs." : "Run a workflow on GitHub or from Workflows, then synchronize to see its progress and outcome."} />{runs.length > 0 && <Button onClick={() => { setSearch(""); setFilter("all"); setTimeRange("all"); }}>Clear all filters <X size={14} /></Button>}</div>}
       </div>
     </Panel>
     <div className="page-footnote"><Clock3 size={14} /> Status is reconciled from GitHub Actions. Queued and waiting are distinct from running; logs may only be available after a job completes.</div>
@@ -925,7 +941,7 @@ function Workflows({ workflows, demo, onLaunch, onPrepare, onOpenRun, runs }: { 
           {!workflow.dispatchable && <div className="automatic-note"><AlertCircle size={14} /><span>This workflow has no <code>workflow_dispatch</code> trigger. It runs only for: {workflow.triggers.filter((trigger) => trigger !== "workflow_call").join(", ") || "a reusable-workflow call"}. Talos can propose the trigger on a new branch for review.</span><Button disabled={demo} title={demo ? "Demo mode is read-only" : "Create a branch and open a reviewable pull request"} onClick={() => onPrepare(workflow)}>Prepare PR <ArrowUpRight size={12} /></Button></div>}
           {isExpanded && <WorkflowDetails workflow={workflow} linkedRun={linkedRun} onOpenRun={onOpenRun} />}
         </Panel>;
-      }) : <Panel><EmptyState icon={<WorkflowIcon size={18} />} title={query ? "No matching workflows" : "No workflow definitions found"} text={query ? "Try another name, path, or trigger." : "Check that the GitHub App can read .github/workflows."} /></Panel>}
+      }) : <Panel className="table-empty"><EmptyState icon={<WorkflowIcon size={18} />} title={query ? "No matching workflows" : "No workflow definitions found"} text={query ? "Try another name, path, or trigger." : "Add a workflow in .github/workflows on the default branch, then synchronize your repository."} />{query && <Button onClick={() => setQuery("")}>Clear search <X size={14} /></Button>}</Panel>}
     </div>
   </div>;
 }
