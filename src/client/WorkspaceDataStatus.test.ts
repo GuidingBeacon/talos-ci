@@ -43,6 +43,7 @@ test("confirmed empty workflow results show where to add a workflow and the last
   assert.match(html, /https:\/\/github.com\/GuidingBeacon\/talos-ci\/actions\/new/);
   assert.match(html, /datetime="2026-11-11T20:00:00Z"/i);
   assert.match(html, /Repository synchronization details/);
+  assert.match(html, /Auto-sync every minute/);
 });
 
 test("a discovered workflow with no runs offers a path to the first execution", () => {
@@ -78,7 +79,7 @@ test("synchronization failures explain cached data and expose the affected repos
   assert.match(html, /Repository data needs attention/);
   assert.match(html, /GuidingBeacon\/talos-ci: GitHub App access was revoked/);
   assert.match(html, /Showing the last loaded data/);
-  assert.match(html, /1 execution/);
+  assert.match(html, /1<\/strong> execution/);
   assert.doesNotMatch(html, /Repository data is available/);
 });
 
@@ -87,7 +88,7 @@ test("populated views use a compact summary and multi-repository sync time refle
   const html = render({ projects: [other, repository], counts: { workflows: 2, runs: 3, pulls: 1, activity: 4 } });
   assert.match(html, /panel compact/);
   assert.match(html, /Repository data is available/);
-  assert.match(html, /2 repositories connected/);
+  assert.match(html, /2<\/strong> repositories connected/);
   assert.match(html, /Last successful sync: <time datetime="2026-11-11T20:00:00Z"/i);
   const refreshing = render({ loading: true, counts: { workflows: 1, runs: 1, pulls: 0, activity: 0 } });
   assert.match(refreshing, /panel compact/);

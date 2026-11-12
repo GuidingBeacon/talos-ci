@@ -74,7 +74,11 @@ export function WorkspaceDataStatus({ view, projects, loading, loaded, error, co
       <span className="data-status-icon"><Icon size={20} className={pending && !issue ? "spin" : undefined} aria-hidden="true" /></span>
       <div className="data-status-copy"><h2 role="status" aria-live="polite">{title}</h2>{description && <p>{description}</p>}
         {issue && loaded && <p>Showing the last loaded data. Some information may be out of date.</p>}
-        <div className="data-status-summary"><span>{projects.length} repositor{projects.length === 1 ? "y" : "ies"} connected</span>{loaded && <><span>{counts.workflows} workflow{counts.workflows === 1 ? "" : "s"}</span><span>{counts.runs} execution{counts.runs === 1 ? "" : "s"}</span><span>{counts.pulls} open PR{counts.pulls === 1 ? "" : "s"}</span></>}<span>{lastSync ? <>Last successful sync: <time dateTime={lastSync}>{syncTime(lastSync)}</time></> : "No successful synchronization yet"}</span></div>
+        <ul className="data-status-summary" aria-label="Repository data summary">
+          <li><strong>{projects.length}</strong> repositor{projects.length === 1 ? "y" : "ies"} connected</li>
+          {loaded && <><li><strong>{counts.workflows}</strong> workflow{counts.workflows === 1 ? "" : "s"}</li><li><strong>{counts.runs}</strong> execution{counts.runs === 1 ? "" : "s"}</li><li><strong>{counts.pulls}</strong> open PR{counts.pulls === 1 ? "" : "s"}</li></>}
+        </ul>
+        <p className="data-status-last-sync"><span>Auto-sync every minute</span><span aria-hidden="true"> · </span>{lastSync ? <>Last successful sync: <time dateTime={lastSync}>{syncTime(lastSync)}</time></> : "No successful synchronization yet"}</p>
       </div>
       <div className="data-status-actions">
         {!issue && !waiting && !pending && !hasViewData && counts.workflows > 0 && (view === "overview" || view === "executions") && <button className="button primary" type="button" onClick={onWorkflows}><Workflow size={14} /> View workflows <ArrowRight size={13} /></button>}

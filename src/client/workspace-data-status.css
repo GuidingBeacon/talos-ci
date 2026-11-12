@@ -1,0 +1,37 @@
+/* Loaded explicitly with the application so status layout ships with its markup. */
+.workspace-data-status { padding: 20px; margin: 20px 0 22px; }
+.data-status-main { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: start; gap: 16px; }
+.data-status-icon { display: grid; place-items: center; width: 36px; height: 36px; color: var(--blue); background: var(--blue-wash); border: 1px solid var(--blue-border); border-radius: 10px; }
+.workspace-data-status.has-error .data-status-icon { color: var(--red); background: var(--red-wash); border-color: var(--red-border); }
+.data-status-copy { min-width: 0; }
+.data-status-copy h2 { margin: 0; color: var(--ink-strong); font-size: 14px; font-weight: 500; line-height: 1.6; }
+.data-status-copy > p { max-width: 760px; margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.8; overflow-wrap: anywhere; }
+.data-status-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 0; margin: 10px 0 0; list-style: none; }
+.data-status-summary > li { display: inline-flex; align-items: baseline; gap: 4px; padding: 3px 8px; color: var(--muted); background: var(--wash); border: 1px solid var(--line); border-radius: 6px; font-size: 11px; line-height: 1.6; white-space: nowrap; }
+.data-status-summary strong { color: var(--ink-strong); font-weight: 500; font-variant-numeric: tabular-nums; }
+.data-status-copy > .data-status-last-sync { margin-top: 8px; font-size: 10px; }
+.data-status-last-sync time { font-variant-numeric: tabular-nums; }
+.data-status-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; padding-top: 2px; }
+.data-status-actions > .text-link { font-size: 11px; }
+.workspace-data-status.expanded .data-status-main { grid-template-columns: 36px minmax(0, 1fr); }
+.workspace-data-status.expanded .data-status-actions { grid-column: 2 / -1; }
+.data-status-details { padding-top: 12px; margin-top: 16px; color: var(--muted); border-top: 1px solid var(--line); font-size: 11px; }
+.data-status-details > summary { width: fit-content; cursor: pointer; }
+.data-status-details > ul { padding: 0; margin: 12px 0 0; list-style: none; }
+.data-status-details li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.data-status-details li > div, .data-status-details li > span { min-width: 0; }
+.data-status-details strong { color: var(--ink-strong); font-weight: 500; overflow-wrap: anywhere; }
+.data-status-details li span { display: block; line-height: 1.8; }
+.data-status-project-error { max-width: 650px; color: var(--red); overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .workspace-data-status.compact .data-status-main { grid-template-columns: 36px minmax(0, 1fr); }
+  .workspace-data-status.compact .data-status-actions { grid-column: 2 / -1; }
+}
+@media (max-width: 600px) {
+  .workspace-data-status { padding: 16px; }
+  .workspace-data-status .data-status-main { grid-template-columns: 32px minmax(0, 1fr); gap: 12px; }
+  .data-status-icon { width: 32px; height: 32px; border-radius: 8px; }
+  .workspace-data-status.expanded .data-status-actions, .workspace-data-status.compact .data-status-actions { grid-column: 1 / -1; }
+  .data-status-actions > .button { min-height: 38px; padding: 0 12px; font-size: 11px; }
+  .data-status-details li { flex-direction: column; gap: 4px; }
+}
