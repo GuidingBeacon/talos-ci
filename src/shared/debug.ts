@@ -1,7 +1,7 @@
 export const logLevels = ["debug", "info", "warn", "error"] as const;
 export type LogLevel = typeof logLevels[number];
 export interface LogEntry { id: string; timestamp: string; level: LogLevel; source: string; message: string; details?: string }
-export interface LogSnapshot { entries: LogEntry[]; cursor: string | null; available: number; reset: boolean; persistent: boolean; storageError: boolean }
+export interface LogSnapshot { entries: LogEntry[]; cursor: string | null; available: number; reset: boolean; persistent: boolean; storageError: boolean; version?: string }
 
 const secrets = new Set<string>();
 const sensitiveKey = /(?:token|secret|password|authorization|cookie|api[-_]?key|private[-_]?key|pem|code[-_]?verifier)/i;

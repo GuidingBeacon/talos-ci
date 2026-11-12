@@ -79,14 +79,18 @@ async function workspace(cookie: string, name: string): Promise<Workspace> {
 }
 
 test("application version is public, stable for this process, uncached, and contains no account or credential data", async () => {
-  const first = await call("/api/version");
+  const first = await call("/hello");
   assert.equal(first.status, 200);
   assert.equal(first.headers.get("cache-control"), "no-store");
-  const version = await first.json() as { buildId: string; instanceId: string };
+  const version = await first.json() as { version: string; timezone: string; buildId: string; instanceId: string };
+  assert.match(version.version, /^\d{2}\.\d{2}\.\d{4}-\d{2}-\d{2}$/);
+  assert.equal(version.timezone, "PST");
   assert.equal(version.buildId, "development");
   assert.match(version.instanceId, /^[0-9a-f-]{36}$/);
-  assert.deepEqual(Object.keys(version).sort(), ["buildId", "instanceId"]);
-  assert.deepEqual(await (await call("/api/version")).json(), version);
+  assert.deepEqual(Object.keys(version).sort(), ["buildId", "instanceId", "timezone", "version"]);
+  assert.deepEqual(await (await call("/hello")).json(), version);
+  assert.deepEqual(await (await call("/api/version")).json(), version, "older open clients can still use the compatibility alias");
+  assert.equal((await call("/hello/")).headers.get("cache-control"), "no-store");
   assert.equal(calls.length, 0, "version checks never contact GitHub");
   assert.equal((await call("/api/bootstrap")).status, 401, "workspace data remains private");
 });

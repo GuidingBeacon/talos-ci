@@ -24,7 +24,7 @@ import {
   type ProjectRow,
 } from "./integrations.js";
 import { parseRepositoryUrl } from "../shared/repository.js";
-import { applicationBuildId } from "../shared/application.js";
+import { applicationBuildId, applicationVersion } from "../shared/application.js";
 import type { WorkflowDefinition } from "../shared/workflow.js";
 
 import { accountRoutes } from "./account-routes.js";
@@ -71,7 +71,7 @@ app.use((request, response, next) => {
     "X-Frame-Options": "DENY",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
   });
-  if (request.path.startsWith("/api/") || request.path.startsWith("/auth/") || request.path === "/events") response.set("Cache-Control", "no-store");
+  if (request.path.startsWith("/api/") || request.path.startsWith("/auth/") || request.path === "/events" || request.path === "/hello") response.set("Cache-Control", "no-store");
   if (process.env.NODE_ENV === "production") {
     response.set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://github.com");
   }
@@ -187,7 +187,7 @@ app.get("/auth/status", (request, response) => {
 });
 
 app.get("/healthz", (_request, response) => response.json({ status: "ok", service: "talos" }));
-app.get("/api/version", (_request, response) => response.json({ buildId: applicationBuildId, instanceId }));
+app.get(["/hello", "/api/version"], (_request, response) => response.set("Cache-Control", "no-store").json({ version: applicationVersion, timezone: "PST", buildId: applicationBuildId, instanceId }));
 
 app.get("/auth/github", (request, response, next) => {
   if (!oauthConfigured()) {

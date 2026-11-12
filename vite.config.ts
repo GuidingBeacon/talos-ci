@@ -5,6 +5,7 @@ import react from "@vitejs/plugin-react";
 import { resolve } from "node:path";
 import { LogStore, logDirectory } from "./src/server/logging.js";
 import { redactLogText } from "./src/shared/debug.js";
+import { formatApplicationVersion } from "./src/shared/version.mjs";
 
 const webLogs = new LogStore(logDirectory, "web");
 const logger = createLogger();
@@ -36,7 +37,7 @@ const apiProxy: ProxyOptions = {
 export default defineConfig({
   customLogger: logger,
   build: { rollupOptions: { input: { main: resolve("index.html"), debug: resolve("debug.html") } } },
-  define: { __TALOS_BUILD_ID__: JSON.stringify(process.env.TALOS_BUILD_ID ?? "development") },
+  define: { __TALOS_BUILD_ID__: JSON.stringify(process.env.TALOS_BUILD_ID ?? "development"), __TALOS_BUILD_VERSION__: JSON.stringify(process.env.TALOS_BUILD_VERSION ?? formatApplicationVersion()) },
   plugins: [react(), {
     name: "talos-application-updates",
     apply: "serve",
@@ -57,6 +58,6 @@ export default defineConfig({
     },
   }],
   server: {
-    proxy: Object.fromEntries(["/api", "/auth", "/events", "/webhooks"].map((path) => [path, apiProxy])),
+    proxy: Object.fromEntries(["/api", "/auth", "/events", "/webhooks", "/hello"].map((path) => [path, apiProxy])),
   },
 });

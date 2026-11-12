@@ -43,7 +43,7 @@ export function ApplicationUpdates({ children }: { children: (onReady: () => voi
       controller = new AbortController();
       const timeout = setTimeout(() => controller?.abort(), 5000);
       try {
-        const response = await fetch("/api/version", { cache: "no-store", signal: controller.signal });
+        const response = await fetch("/hello", { cache: "no-store", signal: controller.signal });
         if (disposed) return;
         // An older server may not have this endpoint yet. Keep the current app usable.
         if (response.status === 404 && !restoredBuild && !updating) { setUnavailable(false); return; }

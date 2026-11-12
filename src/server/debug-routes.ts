@@ -2,7 +2,7 @@ import { Router } from "express";
 import { canConfigureLocally, requireConfigurationAccess } from "./configuration.js";
 import { applicationLogs } from "./logging.js";
 import { HttpError } from "./errors.js";
-import { applicationBuildId } from "../shared/application.js";
+import { applicationBuildId, applicationVersion } from "../shared/application.js";
 
 export const debugRoutes = Router();
 debugRoutes.get("/api/debug/access", (request, response) => response.json({ localAccess: canConfigureLocally(request) }));
@@ -19,5 +19,5 @@ debugRoutes.get("/api/debug/logs", (request, response) => {
   const index = after ? all.findIndex((entry) => entry.id === after) : -1;
   const reset = Boolean(after && index < 0);
   const entries = after && index >= 0 ? all.slice(index + 1, index + 1 + limit) : all.slice(-limit);
-  response.json({ entries, cursor: entries.at(-1)?.id ?? (index >= 0 ? after : null), available: all.length, reset, persistent: Boolean(applicationLogs.directory), storageError: applicationLogs.storageError, buildId: applicationBuildId });
+  response.json({ entries, cursor: entries.at(-1)?.id ?? (index >= 0 ? after : null), available: all.length, reset, persistent: Boolean(applicationLogs.directory), storageError: applicationLogs.storageError, buildId: applicationBuildId, version: applicationVersion });
 });

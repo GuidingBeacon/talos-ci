@@ -3,6 +3,7 @@ import { AlertCircle, ArrowLeft, ChevronRight, Download, LockKeyhole, Pause, Pla
 import { browserLog, browserLogSnapshot, subscribeBrowserLogs } from "./browser-logging.js";
 import { logLevels, redactLogDetails, redactLogText, registerLogSecret } from "../shared/debug.js";
 import type { LogEntry, LogSnapshot } from "../shared/debug.js";
+import { applicationVersion } from "../shared/application.js";
 import { TalosMark } from "./TalosMark.js";
 import { ThemeSwitcher, useTheme } from "./theme.js";
 
@@ -26,6 +27,7 @@ export function DebugPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [lastRead, setLastRead] = useState<string | null>(null);
+  const [version, setVersion] = useState("");
   const [available, setAvailable] = useState(0);
   const [storage, setStorage] = useState({ persistent: true, error: false });
   const [limit, setLimit] = useState(1000), [refresh, setRefresh] = useState(0);
@@ -76,6 +78,7 @@ export function DebugPage() {
         setServerEntries((current) => mergeEntries(snapshot.reset ? [] : current, snapshot.entries));
         cursor.current = snapshot.cursor;
         setAvailable(snapshot.available); setStorage({ persistent: snapshot.persistent, error: snapshot.storageError });
+        setVersion(snapshot.version ?? "");
         setLastRead(new Date().toISOString()); setError(""); reported = false;
       } catch (reason) {
         if (!controller.signal.aborted) {
@@ -118,7 +121,7 @@ export function DebugPage() {
         <div className="debug-log-list" ref={list} role="log" aria-label="Log entries" aria-live="off">
           {filtered.length ? filtered.map((entry) => <details key={entry.id} className={`debug-entry level-${entry.level}`}><summary><time dateTime={entry.timestamp} title={entry.timestamp}>{entry.timestamp.slice(11, 23)}</time><span className="debug-level">{entry.level}</span><span className="debug-source">{entry.source}</span><span className="debug-message"><ChevronRight size={12} /><span>{entry.message}</span></span></summary><pre>{entry.message}{entry.details ? `\n\n${entry.details}` : ""}</pre></details>) : <div className="debug-empty"><Search size={23} /><strong>{all.length ? "No matching logs" : "Waiting for application activity"}</strong><p>{all.length ? "Try a different search, source, or level." : "New log messages will appear here automatically."}</p></div>}
         </div>
-        <div className="debug-footer"><span>{lastRead ? <>Server last checked: <time dateTime={lastRead}>{new Date(lastRead).toLocaleTimeString()}</time></> : "Server logs have not loaded yet"}</span><div>{access === "open" && available > serverEntries.length && limit < 5000 && <button className="text-link" disabled={busy || paused} onClick={() => { cursor.current = null; setLimit(Math.min(5000, limit + 1000)); }}>Load more history</button>}{token && <button className="text-link" onClick={() => { setToken(""); setAccess("locked"); setServerEntries([]); cursor.current = null; }}>Lock server logs</button>}</div></div>
+        <div className="debug-footer"><span title={`Browser version ${applicationVersion} PST`}>{lastRead ? <>Server last checked: <time dateTime={lastRead}>{new Date(lastRead).toLocaleTimeString()}</time></> : "Server logs have not loaded yet"}{version && <> · Version {version} PST</>}</span><div>{access === "open" && available > serverEntries.length && limit < 5000 && <button className="text-link" disabled={busy || paused} onClick={() => { cursor.current = null; setLimit(Math.min(5000, limit + 1000)); }}>Load more history</button>}{token && <button className="text-link" onClick={() => { setToken(""); setAccess("locked"); setServerEntries([]); cursor.current = null; }}>Lock server logs</button>}</div></div>
       </section>
       <p className="debug-retention"><ShieldCheck size={15} /><span>Credentials are redacted. Recent server and web logs are retained across restarts with automatic rotation; the viewer loads up to 5,000 entries. Recent browser history stays with this tab across reloads and clears on sign-out. {storage.error ? "File logging is unavailable; current process logs are still shown." : !storage.persistent && access === "open" ? "This server is using in-memory log storage." : ""}</span></p>
     </main>
