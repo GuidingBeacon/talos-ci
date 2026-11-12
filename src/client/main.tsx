@@ -9,9 +9,12 @@ import {
 } from "lucide-react";
 import type { WorkflowDefinition } from "../shared/workflow.js";
 import type { Workspace } from "../shared/accounts.js";
+import { aiProviders } from "../shared/ai.js";
+import type { AIAssistantAnswer, AIConfigurationStatus } from "../shared/ai.js";
 import { APP_NAME, APP_TAGLINE } from "../shared/branding.js";
 import { AccountSettings, GitHubAdminSetup, GitHubSetupDialog, RepositoryPicker, WorkspaceDialog, WorkspaceSwitcher } from "./AccountSetup.js";
 import { AccountSetupGate, workspaceIsReady } from "./AccountSetupGate.js";
+import { AIProviderSettings } from "./AIProviderSettings.js";
 import { WorkspaceDataStatus } from "./WorkspaceDataStatus.js";
 import type { WorkspaceDataLoad } from "./WorkspaceDataStatus.js";
 import { api, getWorkspaceScope, setWorkspaceScope } from "./api.js";
@@ -22,6 +25,7 @@ import { useDialog } from "./useDialog.js";
 import { AppearanceSettings, ThemeSwitcher, useTheme } from "./theme.js";
 import type { ThemeControls } from "./theme.js";
 import "./styles.css";
+import "./ai-provider.css";
 import "./workspace-data-status.css";
 import "./welcome.css";
 import "./delivery-preview.css";
@@ -220,6 +224,11 @@ function App() {
   const [branchLoading, setBranchLoading] = useState(false);
   const [assistantQuestion, setAssistantQuestion] = useState("");
   const [assistantAnswer, setAssistantAnswer] = useState("");
+  const [aiStatus, setAIStatus] = useState<AIConfigurationStatus | null>(null);
+  const [aiAnswer, setAIAnswer] = useState<AIAssistantAnswer | null>(null);
+  const [assistantBusy, setAssistantBusy] = useState(false);
+  const [assistantError, setAssistantError] = useState("");
+  const assistantRequest = useRef(0);
   const workspaceReady = workspaceIsReady({ demo, workspace, projectCount: projects.length, appConfigured: auth?.appConfigured ?? false });
   const assistantRef = useDialog<HTMLElement>(() => setDrawer(null), workspaceReady && drawer === "assistant");
   const mobileRef = useDialog<HTMLElement>(() => setDrawer(null), workspaceReady && drawer === "mobile");
@@ -335,6 +344,17 @@ function App() {
   }, [auth?.connected, dataKey, demo, projectIds, projectNames, selectedId, workspaceReady]);
 
   useEffect(() => { void fetchAuth().catch(() => {}); }, [fetchAuth]);
+  useEffect(() => {
+    let current = true;
+    setAIStatus(null);
+    if (demo || !auth?.connected) return;
+    void api<AIConfigurationStatus>("/api/settings/ai").then((status) => { if (current) setAIStatus(status); }).catch(() => {});
+    return () => { current = false; };
+  }, [auth?.connected, auth?.login, demo]);
+  useEffect(() => {
+    assistantRequest.current++;
+    setAssistantAnswer(""); setAIAnswer(null); setAssistantError(""); setAssistantBusy(false);
+  }, [workspace?.id, selectedId, selectedRun?.id, demo]);
   useEffect(() => {
     const url = new URL(window.location.href);
     const setup = url.searchParams.get("setup");
@@ -523,9 +543,20 @@ function App() {
       setError(reason instanceof Error ? reason.message : "Could not prepare the workflow change.");
     }
   };
-  const answerQuestion = (rawQuestion: string) => {
+  const answerQuestion = async (rawQuestion: string) => {
     const question = rawQuestion.trim();
-    if (!question) return;
+    if (!question || assistantBusy) return;
+    setAssistantError(""); setAIAnswer(null);
+    if (!demo && aiStatus?.enabled) {
+      const requestId = ++assistantRequest.current;
+      setAssistantBusy(true); setAssistantAnswer("");
+      try {
+        const result = await api<AIAssistantAnswer>("/api/assistant/answer", { method: "POST", body: JSON.stringify({ question, projectId: selectedRun?.projectId ?? selectedId, ...(selectedRun ? { runId: selectedRun.id } : {}) }) });
+        if (requestId === assistantRequest.current) { setAssistantAnswer(result.answer); setAIAnswer(result); setAssistantQuestion(""); }
+      } catch (reason) { if (requestId === assistantRequest.current) setAssistantError(reason instanceof Error ? reason.message : "The AI request could not be completed."); }
+      finally { if (requestId === assistantRequest.current) setAssistantBusy(false); }
+      return;
+    }
     const failed = displayRuns.find((run) => run.conclusion === "failure");
     const failingJob = selectedRun?.id === failed?.id ? runDetails?.jobs.find((job) => job.conclusion === "failure") : undefined;
     const failingStep = Array.isArray(failingJob?.steps) ? (failingJob.steps as JsonRecord[]).find((step) => step.conclusion === "failure") : undefined;
@@ -537,11 +568,11 @@ function App() {
       const checks = blockedPull.checks?.filter((check) => check.conclusion === "failure").map((check) => asText(check.name, "failed check")) ?? [];
       setAssistantAnswer(`Observed: PR #${blockedPull.number} "${blockedPull.title}"${checks.length ? ` has failing checks: ${checks.join(", ")}` : ""}${blockedPull.mergeable === false ? " and GitHub reports merge conflicts." : ""}${blockedPull.mergeable === null ? " GitHub has not reported mergeability yet." : ""} Branch-protection requirements may not be visible to this App.`);
     } else {
-      setAssistantAnswer("AI analysis is unavailable because no AI provider is configured. Repository files, pull request content, and logs remain untrusted input. I can still show synchronized GitHub facts and their source links.");
+      setAssistantAnswer(demo ? "Demo mode shows observed GitHub facts and does not send requests to AI providers. Sign in and configure a provider in Settings to use AI with your repositories." : "Configure and enable an AI provider in Settings to ask questions about your workspace. I can still summarize synchronized GitHub facts about failed runs and blocked pull requests.");
     }
     setAssistantQuestion("");
   };
-  const handleAsk = () => answerQuestion(assistantQuestion);
+  const handleAsk = () => { void answerQuestion(assistantQuestion); };
   const switchView = (next: View, runFilter = "all") => {
     const settingsProjectId = demo ? demoProject.id : projects[0]?.id;
     if (next === "settings" && selectedId === "all" && settingsProjectId) setSelectedId(settingsProjectId);
@@ -660,30 +691,32 @@ function App() {
                 { actor: "jules", action: "CI successful", target: "Run #283", createdAt: demoRuns[1]?.created_at, source: "GitHub Actions", url: demoRuns[1]?.html_url },
                 { actor: "morgan", action: "Opened pull request", target: "PR #128", createdAt: new Date(Date.now() - 3 * 60 * 60_000).toISOString(), source: "GitHub", url: demoPulls[0]?.html_url },
               ] : dataset.activity} />}
-              {view === "settings" && <Settings project={activeProject} demo={demo} theme={theme} installUrl={auth?.installUrl ?? null} onSync={() => void refresh(true)} account={<AccountSettings workspace={workspace} projects={projects} login={auth?.login ?? "GitHub"} demo={demo} appConfigured={auth?.appConfigured ?? false} onRename={renameWorkspace} onCreate={() => setWorkspaceOpen(true)} onSignOut={signOut} onConfigure={configureGitHub} onRepositories={chooseRepositories} onDisconnect={disconnectProject} onExitDemo={exitDemo} />} />}
+              {view === "settings" && <Settings project={activeProject} demo={demo} theme={theme} installUrl={auth?.installUrl ?? null} onSync={() => void refresh(true)} ai={<AIProviderSettings demo={demo} onChanged={(status) => { assistantRequest.current++; setAIStatus(status); setAIAnswer(null); setAssistantAnswer(""); setAssistantError(""); setAssistantBusy(false); }} />} account={<AccountSettings workspace={workspace} projects={projects} login={auth?.login ?? "GitHub"} demo={demo} appConfigured={auth?.appConfigured ?? false} onRename={renameWorkspace} onCreate={() => setWorkspaceOpen(true)} onSignOut={signOut} onConfigure={configureGitHub} onRepositories={chooseRepositories} onDisconnect={disconnectProject} onExitDemo={exitDemo} />} />}
               </>}
         </div>
       </main>
       {drawer === "assistant" && <button className="assistant-scrim" aria-label="Close workspace assistant" onClick={() => setDrawer(null)} />}
       <aside ref={assistantRef} className={`assistant-rail ${drawer === "assistant" ? "assistant-open" : ""}`} role={drawer === "assistant" ? "dialog" : undefined} aria-modal={drawer === "assistant" ? true : undefined} aria-label="Workspace assistant" tabIndex={-1}>
-        <div className="assistant-head"><div className="assistant-title"><span className="assistant-icon"><Sparkles size={16} /></span><div><strong>Workspace assistant</strong><small>GitHub evidence summary</small></div></div><IconButton label="Close assistant" onClick={() => setDrawer(null)}><X size={18} /></IconButton></div>
+        <div className="assistant-head"><div className="assistant-title"><span className="assistant-icon"><Sparkles size={16} /></span><div><strong>Workspace assistant</strong><small>{!demo && aiStatus?.enabled ? "AI with GitHub context" : "GitHub evidence summary"}</small></div></div><IconButton label="Close assistant" onClick={() => setDrawer(null)}><X size={18} /></IconButton></div>
         <div className="assistant-context"><span className="context-label">CURRENT CONTEXT</span><strong>{selectedProjectName}</strong><span>{nav.find((item) => item.id === view)?.label}{selectedRun ? ` · Run #${selectedRun.run_number}` : ""}</span></div>
         {selectedRun && <Panel className="context-run"><div className="tiny-label">SELECTED EXECUTION</div><strong>{selectedRun.name ?? "Workflow"} #{selectedRun.run_number}</strong><StatusMark status={statusLabel(selectedRun)} /><span>{selectedRun.head_branch} · {shortSha(selectedRun.head_sha)}</span><button className="text-link" onClick={() => switchView("executions")}>Open execution details <ArrowRight size={13} /></button></Panel>}
         <div className="assistant-body">
           <div className="assistant-section-label"><Bot size={14} /> SUGGESTED QUESTIONS</div>
-          {["Why did this execution fail?", "What is blocking this PR?", "What changed since the last green run?"].map((item) => <button key={item} className="suggestion" onClick={() => answerQuestion(item)}>{item}<ArrowUpRight size={13} /></button>)}
+          {["Why did this execution fail?", "What is blocking this PR?", "What changed since the last green run?"].map((item) => <button key={item} className="suggestion" disabled={assistantBusy} onClick={() => void answerQuestion(item)}>{item}<ArrowUpRight size={13} /></button>)}
           <div className="assistant-section-label action-label"><Zap size={14} /> CONTEXTUAL ACTIONS</div>
           {displayRuns.find((run) => run.conclusion === "failure") && <button className="assistant-action" onClick={() => showRun(displayRuns.find((run) => run.conclusion === "failure")!)}><span><strong>Inspect failed execution</strong><small>Open jobs and the GitHub log link</small></span><ArrowRight size={14} /></button>}
           {displayPulls.find((pull) => pull.checks?.some((check) => check.conclusion === "failure") || pull.mergeable === false) && <button className="assistant-action" onClick={() => { const pull = displayPulls.find((item) => item.checks?.some((check) => check.conclusion === "failure") || item.mergeable === false); if (pull?.html_url) window.open(pull.html_url, "_blank", "noopener,noreferrer"); }}><span><strong>Open blocked pull request</strong><small>View its checks and merge status on GitHub</small></span><ExternalLink size={13} /></button>}
           {displayWorkflows.find((workflow) => workflow.dispatchable) && <button className="assistant-action" onClick={() => { const workflow = displayWorkflows.find((item) => item.dispatchable); if (workflow) void openDispatch(workflow); }}><span><strong>Prepare a workflow run</strong><small>Review target, inputs, and expected GitHub action</small></span><ArrowRight size={14} /></button>}
-          {assistantAnswer && <div className="assistant-answer"><span className="fact-tag">OBSERVED FACTS · NOT AI-GENERATED</span><p>{assistantAnswer}</p>{(selectedRun?.html_url || displayRuns.find((run) => run.conclusion === "failure")?.html_url) && <a href={selectedRun?.html_url ?? displayRuns.find((run) => run.conclusion === "failure")?.html_url} target="_blank" rel="noreferrer">Supporting GitHub run <ExternalLink size={12} /></a>}{displayPulls.find((pull) => pull.checks?.some((check) => check.conclusion === "failure") || pull.mergeable === false)?.html_url && <a href={asText(displayPulls.find((pull) => pull.checks?.some((check) => check.conclusion === "failure") || pull.mergeable === false)?.html_url)} target="_blank" rel="noreferrer">Supporting pull request <ExternalLink size={12} /></a>}</div>}
-          {!assistantAnswer && <div className="assistant-empty"><ShieldCheck size={19} /><p>Answers must cite runs, jobs, commits, or PRs. Repository content and logs are treated as untrusted data.</p></div>}
+          {assistantBusy && <div className="assistant-ai-loading" role="status"><LoaderCircle size={16} className="spin" /> Asking your AI provider…</div>}
+          {assistantError && <div className="error-notice" role="alert"><AlertCircle size={16} /><span>{assistantError}</span></div>}
+          {assistantAnswer && <div className="assistant-answer"><span className="fact-tag">{aiAnswer ? `AI RESPONSE · ${aiProviders.find((provider) => provider.id === aiAnswer.provider)?.name ?? aiAnswer.provider}` : "OBSERVED FACTS · NOT AI-GENERATED"}</span><p>{assistantAnswer}</p>{aiAnswer ? aiAnswer.sources.map((source, index) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer">[{index + 1}] {source.label} <ExternalLink size={12} /></a>) : <>{(selectedRun?.html_url || displayRuns.find((run) => run.conclusion === "failure")?.html_url) && <a href={selectedRun?.html_url ?? displayRuns.find((run) => run.conclusion === "failure")?.html_url} target="_blank" rel="noreferrer">Supporting GitHub run <ExternalLink size={12} /></a>}{displayPulls.find((pull) => pull.checks?.some((check) => check.conclusion === "failure") || pull.mergeable === false)?.html_url && <a href={asText(displayPulls.find((pull) => pull.checks?.some((check) => check.conclusion === "failure") || pull.mergeable === false)?.html_url)} target="_blank" rel="noreferrer">Supporting pull request <ExternalLink size={12} /></a>}</>}</div>}
+          {!assistantAnswer && !assistantBusy && <div className="assistant-empty"><ShieldCheck size={19} /><p>Answers use synchronized GitHub context. Missing logs or code diffs are identified as unavailable; repository content is treated as untrusted data.</p></div>}
         </div>
         <form className="assistant-input" onSubmit={(event) => { event.preventDefault(); handleAsk(); }}>
-          <input value={assistantQuestion} onChange={(event) => setAssistantQuestion(event.target.value)} placeholder="Ask about this workspace…" aria-label="Ask the workspace assistant" />
-          <button disabled={!assistantQuestion.trim()} aria-label="Send question"><ArrowRight size={15} /></button>
+          <input value={assistantQuestion} maxLength={4000} onChange={(event) => setAssistantQuestion(event.target.value)} placeholder="Ask about this workspace…" aria-label="Ask the workspace assistant" />
+          <button disabled={!assistantQuestion.trim() || assistantBusy} aria-label="Send question">{assistantBusy ? <LoaderCircle size={15} className="spin" /> : <ArrowRight size={15} />}</button>
         </form>
-        <div className="assistant-foot"><span>Fact summaries · AI provider not configured</span></div>
+        <div className="assistant-foot assistant-provider-settings"><span>{demo ? "Read-only demo · Observed facts" : aiStatus?.enabled ? `${aiProviders.find((provider) => provider.id === aiStatus.provider)?.name ?? "AI"} · ${aiStatus.model}` : "Observed facts · AI provider not enabled"}</span><button className="text-link" onClick={() => switchView("settings")}><Settings2 size={12} /> Configure AI provider</button></div>
       </aside>
 
       {accountDialogs}
@@ -1012,10 +1045,11 @@ function ActivityView({ activity }: { activity: ActivityItem[] }) {
   </div>;
 }
 
-function Settings({ project, demo, installUrl, onSync, theme, account }: { project: Project | null; demo: boolean; installUrl: string | null; onSync: () => void; theme: ThemeControls; account: React.ReactNode }) {
+function Settings({ project, demo, installUrl, onSync, theme, account, ai }: { project: Project | null; demo: boolean; installUrl: string | null; onSync: () => void; theme: ThemeControls; account: React.ReactNode; ai: React.ReactNode }) {
   return <div className="page-content">
-    <div className="page-heading"><div><div className="eyebrow">YOUR WORKSPACE, YOUR WAY</div><h2>Settings</h2><p>Manage your account, workspace, and GitHub repository access.</p></div><Button onClick={onSync} disabled={demo || !project}><RefreshCw size={15} /> Synchronize now</Button></div>
+    <div className="page-heading"><div><div className="eyebrow">YOUR WORKSPACE, YOUR WAY</div><h2>Settings</h2><p>Manage your account, AI provider, and GitHub repository access.</p></div><Button onClick={onSync} disabled={demo || !project}><RefreshCw size={15} /> Synchronize now</Button></div>
     <div className="account-settings-grid">{account}</div>
+    {ai}
     <AppearanceSettings theme={theme} />
     {demo && <div className="demo-banner"><CircleDashed size={16} /><span>GitHub actions are read-only in the demo. Appearance changes are saved on this device.</span></div>}
     {project && <div className="settings-grid">

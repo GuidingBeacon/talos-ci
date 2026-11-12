@@ -1,0 +1,32 @@
+.ai-provider-settings { padding: 24px; margin-top: 24px; scroll-margin-top: 85px; }
+.ai-provider-settings h3 { display: flex; align-items: center; gap: 8px; }
+.ai-provider-settings > .settings-description { max-width: 760px; line-height: 1.8; }
+.ai-provider-badge { flex-shrink: 0; padding: 4px 8px; color: var(--muted); background: var(--raised); border: 1px solid var(--line); border-radius: 6px; font-size: 10px; }
+.ai-provider-badge.enabled { color: var(--green); background: var(--green-wash); border-color: var(--green-border); }
+.ai-provider-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 24px; }
+.ai-provider-fields > label { min-width: 0; }
+.ai-provider-wide { grid-column: 1 / -1; }
+.ai-provider-fields .text-input { width: 100%; }
+.ai-provider-fields .field-note { display: flex; align-items: flex-start; gap: 5px; margin-top: 7px; font-size: 10px; line-height: 1.7; }
+.ai-provider-fields .field-note svg { flex-shrink: 0; margin-top: 2px; }
+.ai-provider-enable { display: flex; align-items: flex-start; gap: 10px; margin: 22px 0; cursor: pointer; }
+.ai-provider-enable > input { flex-shrink: 0; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent-solid); }
+.ai-provider-enable > span { display: grid; gap: 5px; }
+.ai-provider-enable strong { color: var(--ink-strong); font-size: 12px; font-weight: 500; }
+.ai-provider-enable small { max-width: 760px; color: var(--muted); font-size: 11px; line-height: 1.7; }
+.ai-provider-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.ai-provider-remove { margin-left: auto; }
+.ai-provider-note { margin-top: 14px; color: var(--muted); font-size: 10px; line-height: 1.8; }
+.ai-provider-loading { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 24px 0 0; color: var(--muted); font-size: 12px; }
+.ai-provider-loading .error-notice { flex-basis: 100%; }
+.ai-provider-settings form > .error-notice, .ai-provider-settings form > .success-notice { margin-top: 14px; }
+.assistant-ai-loading { display: flex; align-items: center; gap: 8px; padding: 18px 0; color: var(--muted); font-size: 11px; }
+.assistant-answer > p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.assistant-provider-settings { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; }
+.assistant-provider-settings .text-link { color: var(--blue); }
+@media (max-width: 600px) {
+  .ai-provider-settings { padding: 18px; }
+  .ai-provider-fields { grid-template-columns: minmax(0, 1fr); gap: 15px; }
+  .ai-provider-remove { margin-left: 0; }
+  .ai-provider-actions > .button { padding: 0 12px; font-size: 11px; }
+}
