@@ -112,3 +112,52 @@ test("background reconciliation updates browser subscribers and reports synchron
   assert.equal((db.prepare("SELECT status FROM sync_state WHERE project_id=?").get(projectId) as { status: string }).status, "error");
   assert.equal((db.prepare("SELECT count(*) AS count FROM runs WHERE project_id=?").get(projectId) as { count: number }).count, 1, "a failed synchronization retains the prior snapshot");
 });
+
+test("open pull request snapshots remove merged entries, preserve other repositories, and survive failed refreshes", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const projectId = `pull-sync-${randomUUID()}`, otherId = `other-pull-sync-${randomUUID()}`;
+  const fullName = `pull-sync-${randomUUID()}/repo`;
+  const installationId = Math.floor(Math.random() * 1_000_000) + 3_000_000;
+  let phase: "initial" | "merged" | "failed" | "empty" = "initial";
+  const pull = (number: number, title: string) => ({ number, state: "open", title, head: { sha: `head-${number}` } });
+  globalThis.fetch = async (input): Promise<Response> => {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    if (url.pathname === `/app/installations/${installationId}/access_tokens`) return Response.json({ token: "pull-sync-test-token" });
+    if (url.pathname.endsWith("/actions/workflows")) return Response.json({ workflows: [] });
+    if (url.pathname.endsWith("/actions/runs")) return Response.json({ total_count: 0, workflow_runs: [] });
+    if (url.pathname.endsWith("/pulls")) {
+      assert.equal(url.searchParams.get("state"), "open");
+      return Response.json(phase === "initial" ? [pull(1, "To be merged"), pull(2, "Still open")]
+        : phase === "merged" ? [pull(2, "Updated open PR")] : phase === "failed" ? [pull(3, "New open PR")] : []);
+    }
+    if (url.pathname.endsWith("/check-runs")) return phase === "failed"
+      ? Response.json({ message: "Could not read PR checks." }, { status: 403 })
+      : Response.json({ check_runs: [{ name: "Build", conclusion: "success" }] });
+    throw new Error(`Unexpected mock GitHub request: ${url.pathname}`);
+  };
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    db.prepare("DELETE FROM projects WHERE id IN (?, ?)").run(projectId, otherId);
+  });
+  const create = db.prepare("INSERT INTO projects(id, owner, name, full_name, installation_id, default_branch, private, permissions_json, added_by, created_at) VALUES (?, 'test', 'repo', ?, ?, 'main', 0, '{}', 'test-user', ?)");
+  create.run(projectId, fullName, installationId, new Date().toISOString());
+  create.run(otherId, `${fullName}-other`, installationId + 1, new Date().toISOString());
+  db.prepare("INSERT INTO pull_requests(project_id, number, pr_json, checks_json, updated_at) VALUES (?, 1, ?, '[]', ?)").run(otherId, JSON.stringify(pull(1, "Another repository")), new Date().toISOString());
+  const project = db.prepare("SELECT * FROM projects WHERE id=?").get(projectId) as Parameters<typeof refreshProject>[0];
+  const cached = () => db.prepare("SELECT number, pr_json, checks_json FROM pull_requests WHERE project_id=? ORDER BY number").all(projectId) as { number: number; pr_json: string; checks_json: string }[];
+  await refreshProject(project);
+  assert.deepEqual(cached().map((item) => item.number), [1, 2]);
+  phase = "merged";
+  await refreshProject(project);
+  assert.deepEqual(cached().map((item) => item.number), [2], "a PR no longer returned as open must be removed");
+  assert.equal(JSON.parse(cached()[0]!.pr_json).title, "Updated open PR");
+  assert.equal(JSON.parse(cached()[0]!.checks_json)[0].conclusion, "success");
+  const beforeFailure = cached();
+  phase = "failed";
+  await assert.rejects(refreshProject(project), /Could not read PR checks/);
+  assert.deepEqual(cached(), beforeFailure, "failed check retrieval must not delete or partially replace the previous snapshot");
+  phase = "empty";
+  await refreshProject(project);
+  assert.deepEqual(cached(), [], "a successful empty response clears the last closed or merged PR");
+  assert.equal((db.prepare("SELECT count(*) AS count FROM pull_requests WHERE project_id=?").get(otherId) as { count: number }).count, 1);
+});
