@@ -51,6 +51,19 @@ test("network failures are actionable without automatically replaying a write", 
   assert.equal(calls[0]!.init?.method, "POST");
 });
 
+test("installation errors preserve the code and repository context needed to guide access recovery", async () => {
+  const payload = { error: "Install the App for this repository.", code: "APP_NOT_INSTALLED", installUrl: "https://github.com/apps/talos/installations/new", repository: { fullName: "sooperset/mcp-atlassian", private: false } };
+  response = () => Response.json(payload, { status: 403 });
+  await assert.rejects(api("/api/projects", { method: "POST", body: JSON.stringify({ url: "https://github.com/sooperset/mcp-atlassian.git" }) }), (error: unknown) => {
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.code, "APP_NOT_INSTALLED");
+    assert.deepEqual(error.details, payload);
+    assert.equal(error.retryable, false);
+    return true;
+  });
+  assert.equal(calls.length, 1, "access failures require user action before retrying");
+});
+
 test("malformed successful responses cannot masquerade as a valid account bootstrap", async () => {
   for (const value of ["<html>wrong server</html>", "null", "7"]) {
     response = () => new Response(value, { status: 200 });

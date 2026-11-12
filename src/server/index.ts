@@ -285,6 +285,7 @@ app.post("/api/projects", requireUser, async (request, response, next) => {
           error: `No GitHub App installation was found for ${repository.fullName}. Install the App on this repository, then retry. The clone URL does not grant access.`,
           code: "APP_NOT_INSTALLED",
           installUrl: installUrl(),
+          repository: { ...repository, private: userRepository.private === true },
         });
         return;
       }

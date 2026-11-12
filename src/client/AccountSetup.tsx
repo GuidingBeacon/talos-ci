@@ -7,6 +7,8 @@ import { api } from "./api.js";
 import { useDialog } from "./useDialog.js";
 import { OnboardingSteps } from "./OnboardingSteps.js";
 import { TalosMark } from "./TalosMark.js";
+import { RepositoryAccessHelp, repositoryInstallationIssue } from "./RepositoryAccessHelp.js";
+import type { RepositoryInstallationIssue } from "./RepositoryAccessHelp.js";
 
 function message(error: unknown): string { return error instanceof Error ? error.message : "The request could not be completed. Try again."; }
 function FormError({ text }: { text: string }) { return text ? <div className="error-notice" role="alert"><AlertCircle size={16} /><span>{text}</span></div> : null; }
@@ -124,6 +126,7 @@ export function WorkspaceSwitcher({ workspace, workspaces, busy, onSelect, onCre
 
 export function RepositoryPicker({ appConfigured, installUrl, firstRepository = false, onClose, onConfigure, onConnected }: { appConfigured: boolean; installUrl: string | null; firstRepository?: boolean; onClose: () => void; onConfigure: () => void; onConnected: (count: number) => Promise<void> }) {
   const [access, setAccess] = useState<GitHubAccess | null>(null); const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [installationIssues, setInstallationIssues] = useState<RepositoryInstallationIssue[]>([]);
   const [query, setQuery] = useState(""); const [error, setError] = useState(""); const [loading, setLoading] = useState(false); const [saving, setSaving] = useState(false); const [progress, setProgress] = useState(""); const [url, setUrl] = useState("");
   const ref = useDialog<HTMLElement>(() => { if (!saving) onClose(); });
   const load = useCallback(async () => {
@@ -143,21 +146,26 @@ export function RepositoryPicker({ appConfigured, installUrl, firstRepository = 
     document.addEventListener("visibilitychange", refresh);
     return () => { window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh); };
   }, [load, saving]);
-  const connect = async (repositories: { id: number; fullName: string }[], manualUrl?: string) => {
-    setSaving(true); setError(""); let added = 0; const failures: string[] = [];
+  const connect = async (repositories: { id: number; fullName: string }[], manualUrl?: string, retryRepository?: string) => {
+    const issues = retryRepository ? installationIssues.filter((issue) => issue.repository.fullName !== retryRepository) : [];
+    setSaving(true); setError(""); setInstallationIssues([...issues]); let added = 0; const failures: string[] = [];
     const targets = manualUrl ? [{ id: -1, fullName: manualUrl }] : repositories;
     for (const repository of targets) {
       setProgress(`Connecting ${repository.fullName}…`);
       try {
-        const result = await api<{ syncWarning?: string }>("/api/projects", { method: "POST", body: JSON.stringify({ url: manualUrl ?? `https://github.com/${repository.fullName}.git` }) }); added++;
+        const result = await api<{ project: { fullName: string }; syncWarning?: string }>("/api/projects", { method: "POST", body: JSON.stringify({ url: manualUrl ?? `https://github.com/${repository.fullName}.git` }) }); added++;
         if (result.syncWarning) failures.push(`${repository.fullName} is connected, but its initial synchronization needs attention: ${result.syncWarning}`);
-        setSelected((current) => { const next = new Set(current); next.delete(repository.id); return next; });
-        setAccess((current) => current ? { ...current, repositories: current.repositories.map((item) => item.id === repository.id ? { ...item, connected: true } : item) } : current);
-      } catch (reason) { failures.push(`${repository.fullName}: ${message(reason)}`); }
+        const matches = (item: { id: number; fullName: string }) => item.id === repository.id || item.fullName.toLowerCase() === result.project.fullName.toLowerCase();
+        setSelected((current) => { const next = new Set(current); next.delete(repository.id); for (const item of access?.repositories ?? []) if (matches(item)) next.delete(item.id); return next; });
+        setAccess((current) => current ? { ...current, repositories: current.repositories.map((item) => matches(item) ? { ...item, connected: true } : item) } : current);
+      } catch (reason) {
+        const issue = repositoryInstallationIssue(reason, manualUrl ?? `https://github.com/${repository.fullName}.git`);
+        if (issue) issues.push(issue); else failures.push(`${repository.fullName}: ${message(reason)}`);
+      }
     }
     try { if (added) await onConnected(added); } catch (reason) { failures.push(message(reason)); }
-    setSaving(false); setProgress("");
-    if (failures.length) setError(failures.join(" ")); else onClose();
+    setSaving(false); setProgress(""); setInstallationIssues(issues);
+    if (failures.length || issues.length) setError(failures.join(" ")); else onClose();
   };
   const visible = access?.repositories.filter((repository) => repository.fullName.toLowerCase().includes(query.trim().toLowerCase())) ?? [];
   return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}><section ref={ref} tabIndex={-1} className="modal-card repository-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="repository-picker-title"><div className="modal-header"><div><span className="modal-icon"><Github size={19} /></span><div><div className="eyebrow">GITHUB REPOSITORIES</div><h2 id="repository-picker-title">{firstRepository ? "Connect your first repository" : "Choose repositories"}</h2></div></div><Close onClose={onClose} disabled={saving} /></div>
@@ -166,6 +174,7 @@ export function RepositoryPicker({ appConfigured, installUrl, firstRepository = 
     {!appConfigured ? <div className="repository-picker-empty"><KeyRound size={27} /><h3>Connect a GitHub App first</h3><p>Configure Talos’s GitHub App to choose repository access.</p><button className="button primary" onClick={() => { onClose(); onConfigure(); }}>Configure GitHub <ArrowRight size={14} /></button></div> : <>
       <div className="repository-picker-toolbar"><div className="search-field"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search GitHub repositories" placeholder="Search your repositories…" /></div><button className="icon-button" onClick={() => void load()} disabled={loading || saving} aria-label="Refresh repository access"><RefreshCw size={16} className={loading ? "spin" : ""} /></button></div>
       <FormError text={error} />
+      {installationIssues.map((issue, index) => <RepositoryAccessHelp key={issue.repository.fullName} issue={issue} installUrl={access?.installUrl ?? installUrl} manageUrl={access?.installations.find((installation) => installation.account.toLowerCase() === issue.repository.owner.toLowerCase())?.manageUrl} busy={saving || loading} autoFocus={index === 0} onRetry={() => void connect([], `https://github.com/${issue.repository.fullName}.git`, issue.repository.fullName)} />)}
       {loading && !access ? <div className="setup-loading"><LoaderCircle size={19} className="spin" /> Reading your GitHub repository access…</div> : visible.length ? <div className="repository-choices">{visible.map((repository) => <label className={`repository-choice ${repository.connected ? "connected" : ""}`} key={repository.id}><input type="checkbox" checked={repository.connected || selected.has(repository.id)} disabled={repository.connected || saving} onChange={(event) => setSelected((current) => { const next = new Set(current); if (event.target.checked) next.add(repository.id); else next.delete(repository.id); return next; })} /><Github size={17} /><span><strong>{repository.fullName}</strong><small>{repository.private ? "Private" : "Public"} · {repository.defaultBranch}</small></span>{repository.connected ? <span className="repository-connected"><CheckCircle2 size={13} /> Connected</span> : repository.private ? <LockKeyhole size={13} /> : null}</label>)}</div> : <div className="repository-picker-empty"><Github size={27} /><h3>{query ? "No matching repositories" : "Choose which repositories Talos can access"}</h3><p>{query ? "Try another repository or organization name." : "Install the GitHub App on your organization, choose Only select repositories, and grant access to your first repository. Return here to connect it."}</p>{!query && installUrl && <a className="button primary" href={installUrl} target="_blank" rel="noreferrer">Grant repository access <ArrowUpRight size={14} /></a>}</div>}
       {access?.truncated && <p className="field-note">GitHub access results reached the page limit. Use the repository URL below for additional repositories.</p>}
       <div className="repository-access-links"><span>Missing a repository?</span>{access?.installations.map((installation) => <a key={installation.id} href={installation.manageUrl} target="_blank" rel="noreferrer">{installation.account}: {installation.suspended ? "access suspended" : "manage access"} <ArrowUpRight size={12} /></a>)}{(access?.installUrl ?? installUrl) && <a href={access?.installUrl ?? installUrl ?? ""} target="_blank" rel="noreferrer">{access?.installations.length ? "Install on another account" : "Install GitHub App"} <ArrowUpRight size={12} /></a>}</div>

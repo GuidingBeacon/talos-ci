@@ -7,7 +7,8 @@ export function getWorkspaceScope(): string { return workspaceScope; }
 export function setAuthRedirectEnabled(enabled: boolean): void { authRedirectEnabled = enabled; }
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number, readonly retryable = false) { super(message); this.name = "ApiError"; }
+  constructor(message: string, readonly status: number, readonly retryable = false, readonly details: Readonly<Record<string, unknown>> | null = null) { super(message); this.name = "ApiError"; }
+  get code(): string | undefined { return typeof this.details?.code === "string" ? this.details.code : undefined; }
 }
 
 export async function api<T>(url: string, init?: RequestInit): Promise<T> {
@@ -31,7 +32,7 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const value: unknown = await response.json().catch(() => null);
   const payload = value && typeof value === "object" ? value as Record<string, unknown> : null;
   if (response.status === 401 && authRedirectEnabled) window.location.assign("/");
-  if (!response.ok) throw new ApiError(typeof payload?.error === "string" ? payload.error : response.status >= 500 ? "Talos is temporarily unavailable. The server may be restarting. Please try again shortly." : `Request failed (${response.status}).`, response.status, response.status >= 500);
+  if (!response.ok) throw new ApiError(typeof payload?.error === "string" ? payload.error : response.status >= 500 ? "Talos is temporarily unavailable. The server may be restarting. Please try again shortly." : `Request failed (${response.status}).`, response.status, response.status >= 500, payload);
   if (!payload) throw new ApiError("Talos returned an unexpected response. Please try again.", 502, true);
   return value as T;
 }

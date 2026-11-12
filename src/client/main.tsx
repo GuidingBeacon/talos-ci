@@ -33,6 +33,7 @@ import "./styles.css";
 import "./ai-provider.css";
 import "./application-updates.css";
 import "./logout.css";
+import "./repository-access.css";
 import "./workspace-data-status.css";
 import "./welcome.css";
 import "./delivery-preview.css";
@@ -675,10 +676,10 @@ function App({ onReady, onLeaving }: { onReady: () => void; onLeaving: (active: 
     {setupOpen && <GitHubSetupDialog onClose={() => setSetupOpen(false)} onConfigured={fetchAuth} />}
   </>;
 
-  return <AccountSetupGate demo={demo} workspace={workspace} projectCount={projects.length} appConfigured={auth?.appConfigured ?? false}
+  return <><AccountSetupGate demo={demo} workspace={workspace} projectCount={projects.length} appConfigured={auth?.appConfigured ?? false}
     login={auth?.login ?? "GitHub"} workspaces={workspaces} switchingWorkspace={switchingWorkspace} error={error} notice={notice?.message ?? ""}
     onHome={() => switchView("overview")} onCreate={createWorkspace} onSelect={selectWorkspace} onRepositories={chooseRepositories} onConfigure={configureGitHub} onSignOut={signOut}
-    appearance={<ThemeSwitcher theme={theme} />} dialogs={accountDialogs}>
+    appearance={<ThemeSwitcher theme={theme} />} dialogs={null}>
     <div className="app-shell">
       <a className="skip-link" href="#workspace-content">Skip to content</a>
       <aside ref={mobileRef} className={`sidebar ${drawer === "mobile" ? "mobile-open" : ""}`} role={drawer === "mobile" ? "dialog" : undefined} aria-modal={drawer === "mobile" ? true : undefined} aria-label="Workspace navigation" tabIndex={-1}>
@@ -776,7 +777,6 @@ function App({ onReady, onLeaving }: { onReady: () => void; onLeaving: (active: 
         <div className="assistant-foot assistant-provider-settings"><span>{demo ? "Read-only demo · Observed facts" : aiStatus?.enabled ? `${aiProviders.find((provider) => provider.id === aiStatus.provider)?.name ?? "AI"} · ${aiStatus.model}` : "Observed facts · AI provider not enabled"}</span><button className="text-link" onClick={() => switchView("settings")}><Settings2 size={12} /> Configure AI provider</button></div>
       </aside>
 
-      {accountDialogs}
       {dispatchWorkflow && <DispatchModal workflow={dispatchWorkflow} branches={branches} environments={environments} branchLoading={branchLoading} defaultBranch={projects.find((item) => item.id === dispatchWorkflow.projectId)?.defaultBranch ?? activeProject?.defaultBranch ?? "main"} demo={demo} onClose={() => setDispatchWorkflow(null)} onSubmit={submitDispatch} />}
       {selectedRun && <RunDrawer run={selectedRun} details={runDetails} loading={runLoading} demo={demo} onClose={() => setSelectedRun(null)} onAction={(action) => void runAction(selectedRun, action)} />}
       {commandOpen && <CommandPalette onClose={() => setCommandOpen(false)} commands={[
@@ -786,7 +786,7 @@ function App({ onReady, onLeaving }: { onReady: () => void; onLeaving: (active: 
         ...displayWorkflows.map((workflow) => ({ id: `workflow-${workflow.projectId}-${workflow.id}`, label: workflow.name, detail: `Workflow · ${workflow.path}`, icon: <WorkflowIcon size={17} />, action: () => switchView("workflows") })),
       ]} />}
     </div>
-  </AccountSetupGate>;
+  </AccountSetupGate>{accountDialogs}</>;
 }
 
 function ProjectPicker({ projects, selectedId, name, onSelect }: { projects: Project[]; selectedId: string; name: string; onSelect: (id: string) => void }) {

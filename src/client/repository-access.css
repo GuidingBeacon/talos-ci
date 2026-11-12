@@ -1,0 +1,18 @@
+.repository-access-help { margin: 15px 0; padding: 18px; border: 1px solid var(--purple-border); border-radius: 12px; background: var(--purple-wash); color: var(--text-secondary); font-size: 12px; line-height: 1.8; overflow-wrap: anywhere; }
+.repository-access-help-heading { display: flex; align-items: flex-start; gap: 11px; }
+.repository-access-help-heading > svg { flex-shrink: 0; margin-top: 3px; color: var(--purple); }
+.repository-access-help h3 { color: var(--ink-strong); font-size: 14px; font-weight: 500; }
+.repository-access-help-heading a { display: inline-flex; align-items: center; gap: 4px; color: var(--purple); font-size: 11px; }
+.repository-access-help > p { margin-top: 12px; }
+.repository-access-help ol { display: grid; gap: 9px; margin: 14px 0 17px; padding-left: 19px; }
+.repository-access-help li { padding-left: 3px; }
+.repository-access-help li::marker { color: var(--purple); font-weight: 600; }
+.repository-access-help strong { color: var(--ink-strong); font-weight: 500; }
+.repository-access-help-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+.repository-access-help-alternative { margin-top: 18px; padding-top: 15px; border-top: 1px solid var(--purple-border); }
+.repository-access-help-alternative p { margin: 5px 0 8px; }
+.repository-access-help-docs { margin-top: 10px; font-size: 11px; }
+@media (max-width: 600px) {
+  .repository-access-help { padding: 15px; }
+  .repository-access-help-actions > .button { justify-content: center; width: 100%; }
+}
