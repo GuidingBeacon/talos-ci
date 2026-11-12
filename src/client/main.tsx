@@ -18,10 +18,11 @@ import { AccountSetupGate, workspaceIsReady } from "./AccountSetupGate.js";
 import { AIProviderSettings } from "./AIProviderSettings.js";
 import { ApplicationUpdates } from "./ApplicationUpdates.js";
 import { StartupRecovery } from "./StartupRecovery.js";
+import { LogoutScreen } from "./LogoutScreen.js";
 import { clearBrowserLogs, installBrowserLogging } from "./browser-logging.js";
 import { WorkspaceDataStatus } from "./WorkspaceDataStatus.js";
 import type { WorkspaceDataLoad } from "./WorkspaceDataStatus.js";
-import { api, ApiError, getWorkspaceScope, setWorkspaceScope } from "./api.js";
+import { api, ApiError, getWorkspaceScope, setAuthRedirectEnabled, setWorkspaceScope } from "./api.js";
 import { TalosMark } from "./TalosMark.js";
 import { Welcome } from "./Welcome.js";
 import { DeliveryPreview } from "./DeliveryPreview.js";
@@ -31,6 +32,7 @@ import type { ThemeControls } from "./theme.js";
 import "./styles.css";
 import "./ai-provider.css";
 import "./application-updates.css";
+import "./logout.css";
 import "./workspace-data-status.css";
 import "./welcome.css";
 import "./delivery-preview.css";
@@ -192,7 +194,7 @@ function ErrorNotice({ text, onDismiss }: { text: string; onDismiss?: () => void
   return <div className="error-notice" role="alert"><AlertCircle size={17} /><span>{text}</span>{onDismiss && <button aria-label="Dismiss error" onClick={onDismiss}><X size={16} /></button>}</div>;
 }
 
-function App({ onReady }: { onReady: () => void }) {
+function App({ onReady, onLeaving }: { onReady: () => void; onLeaving: (active: boolean) => void }) {
   const adminSetup = window.location.pathname === "/setup/github";
   const setupRequired = useRef(new URL(window.location.href).searchParams.get("setup") === "required");
   const resumeRepositorySetup = useRef(new URL(window.location.href).searchParams.get("installation") === "updated");
@@ -213,6 +215,8 @@ function App({ onReady }: { onReady: () => void }) {
   const [dataLoad, setDataLoad] = useState<WorkspaceDataLoad>({ key: "", status: "loading", loadedAt: null, message: "" });
   const [allOverview, setAllOverview] = useState<{ runs: Run[]; pulls: Pull[] }>({ runs: [], pulls: [] });
   const [loading, setLoading] = useState(true);
+  const [signingOut, setSigningOut] = useState(false);
+  const logoutStarted = useRef(false);
   const [startupError, setStartupError] = useState("");
   const [startupRetryable, setStartupRetryable] = useState(false);
   const [startupRetrying, setStartupRetrying] = useState(false);
@@ -282,16 +286,20 @@ function App({ onReady }: { onReady: () => void }) {
   }, []);
 
   const fetchAuth = useCallback((): Promise<void> => {
+    if (logoutStarted.current) return Promise.resolve();
     if (authRequest.current) return authRequest.current;
     setStartupRetrying(true);
     const pending = (async () => {
       try {
         const current = await api<AuthStatus>("/auth/status");
+        if (logoutStarted.current) return;
         setAuth(current);
         if (current.connected) {
           let preferred = accountLogin.current === current.login ? getWorkspaceScope() : "";
           if (!preferred) { try { preferred = localStorage.getItem(`relay-workspace:${current.login}`) ?? ""; } catch { /* Storage can be disabled. */ } }
-          applyBootstrap(await api<Bootstrap>(`/api/bootstrap${preferred ? `?workspace=${encodeURIComponent(preferred)}` : ""}`));
+          const bootstrap = await api<Bootstrap>(`/api/bootstrap${preferred ? `?workspace=${encodeURIComponent(preferred)}` : ""}`);
+          if (logoutStarted.current) return;
+          applyBootstrap(bootstrap);
         } else {
           dataRequest.current++;
           accountLogin.current = "";
@@ -301,6 +309,7 @@ function App({ onReady }: { onReady: () => void }) {
         initialized.current = true;
         setStartupError(""); setStartupRetryable(false);
       } catch (reason) {
+        if (logoutStarted.current) return;
         const message = reason instanceof Error ? reason.message : "Could not read connection status.";
         if (!initialized.current) { setStartupError(message); setStartupRetryable(reason instanceof ApiError && reason.retryable); }
         else setError(message);
@@ -314,10 +323,10 @@ function App({ onReady }: { onReady: () => void }) {
   }, [applyBootstrap]);
 
   const loadWorkspace = useCallback(async (forceSync = false) => {
-    if (demo || !auth?.connected || !workspaceReady) return;
+    if (logoutStarted.current || demo || !auth?.connected || !workspaceReady) return;
     const requestId = ++dataRequest.current;
     const scope = getWorkspaceScope();
-    const isCurrent = () => requestId === dataRequest.current && scope === getWorkspaceScope();
+    const isCurrent = () => !logoutStarted.current && requestId === dataRequest.current && scope === getWorkspaceScope();
     if (!projectIds.length) {
       setDataset(emptyData);
       setAllOverview({ runs: [], pulls: [] });
@@ -430,7 +439,7 @@ function App({ onReady }: { onReady: () => void }) {
   }, [adminSetup, workspaceReady]);
 
   useEffect(() => {
-    if (demo || !auth?.connected || !workspaceReady) return;
+    if (signingOut || demo || !auth?.connected || !workspaceReady) return;
     const events = new EventSource("/events");
     const refresh = () => { void loadWorkspace(); };
     events.addEventListener("connected", refresh);
@@ -452,7 +461,7 @@ function App({ onReady }: { onReady: () => void }) {
       events.close();
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [auth?.connected, demo, loadWorkspace, workspaceReady]);
+  }, [auth?.connected, demo, loadWorkspace, workspaceReady, signingOut]);
 
   useEffect(() => {
     if (!selectedRun || demo || !selectedRunProject) {
@@ -500,8 +509,7 @@ function App({ onReady }: { onReady: () => void }) {
     setDataset(emptyData); setAllOverview({ runs: [], pulls: [] }); setSelectedId("all"); setSelectedRun(null);
     await fetchAuth();
   };
-  const signOut = async () => {
-    await api("/auth/logout", { method: "POST" });
+  const clearSignedOutSession = useCallback(() => {
     clearBrowserLogs();
     dataRequest.current++;
     accountLogin.current = ""; setWorkspaceScope("");
@@ -509,6 +517,18 @@ function App({ onReady }: { onReady: () => void }) {
     setWorkspace(null); setWorkspaces([]); setProjects([]); setDataset(emptyData); setAllOverview({ runs: [], pulls: [] });
     setDemo(false); setSelectedId("all"); setView("overview"); setSelectedRun(null); setError(""); setNotice(null); setDrawer(null);
     setAddOpen(false); setWorkspaceOpen(false); setSetupOpen(false);
+    setRunDetails(null); setDispatchWorkflow(null); setBranches([]); setEnvironments([]);
+    setAIStatus(null); setAIAnswer(null); setAssistantAnswer(""); setAssistantQuestion(""); setAssistantError(""); setAssistantBusy(false);
+  }, []);
+  const completeSignOut = useCallback(() => { clearBrowserLogs(); window.location.replace("/"); }, []);
+  const signOut = async () => {
+    if (logoutStarted.current) return;
+    logoutStarted.current = true;
+    setAuthRedirectEnabled(false); onLeaving(true);
+    dataRequest.current++; assistantRequest.current++;
+    setDrawer(null); setCommandOpen(false); setSelectedRun(null);
+    setAddOpen(false); setWorkspaceOpen(false); setSetupOpen(false);
+    setSigningOut(true);
   };
   const showRun = (run: Run) => { setSelectedRun(run); setRunDetails(null); };
   const runAction = async (run: Run, action: "cancel" | "rerun" | "rerun-failed") => {
@@ -630,6 +650,7 @@ function App({ onReady }: { onReady: () => void }) {
     window.scrollTo(0, 0);
   };
 
+  if (signingOut) return <LogoutScreen onConfirmed={clearSignedOutSession} onComplete={completeSignOut} />;
   if (loading) return <div className="boot-screen"><TalosMark loading /><span>Opening your workspace…</span></div>;
   if (startupError && !demo) return <StartupRecovery error={startupError} retryable={startupRetryable} busy={startupRetrying} onRetry={() => void fetchAuth().catch(() => {})} />;
   if (adminSetup) return <GitHubAdminSetup oauthConfigured={auth?.oauthConfigured ?? false} setupRequired={setupRequired.current} error={error} notice={notice?.message ?? ""} onConfigured={fetchAuth} />;
@@ -1158,4 +1179,4 @@ function RunDrawer({ run, details, loading, demo, onClose, onAction }: { run: Ru
   </aside></div>;
 }
 
-createRoot(document.getElementById("root")!).render(<React.StrictMode><ApplicationUpdates>{(onReady) => <App onReady={onReady} />}</ApplicationUpdates></React.StrictMode>);
+createRoot(document.getElementById("root")!).render(<React.StrictMode><ApplicationUpdates>{(onReady, onLeaving) => <App onReady={onReady} onLeaving={onLeaving} />}</ApplicationUpdates></React.StrictMode>);

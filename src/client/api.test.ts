@@ -1,12 +1,12 @@
 import test, { after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { api, ApiError, setWorkspaceScope } from "./api.js";
+import { api, ApiError, setAuthRedirectEnabled, setWorkspaceScope } from "./api.js";
 
 const realFetch = globalThis.fetch;
 let calls: { url: string; init?: RequestInit }[] = [];
 let response: () => Response;
 beforeEach(() => {
-  calls = []; setWorkspaceScope("");
+  calls = []; setWorkspaceScope(""); setAuthRedirectEnabled(true);
   response = () => Response.json({ connected: true });
   globalThis.fetch = async (input, init) => { calls.push({ url: String(input), init }); return response(); };
 });
@@ -76,4 +76,22 @@ test("caller cancellation stays cancelled rather than becoming a retryable conne
   response = () => { throw abort; };
   await assert.rejects(api("/api/bootstrap", { signal: controller.signal }), (error: unknown) => error === abort);
   assert.equal(calls.length, 1);
+});
+
+test("late unauthorized reads cannot bypass a controlled logout transition; normal unauthorized requests still redirect", async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const redirected: string[] = [];
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { location: { assign: (path: string) => redirected.push(path) } } });
+  try {
+    response = () => Response.json({ error: "Sign in required." }, { status: 401 });
+    setAuthRedirectEnabled(false);
+    await assert.rejects(api("/api/projects/demo/runs"), (error: unknown) => error instanceof ApiError && error.status === 401);
+    assert.deepEqual(redirected, []);
+    setAuthRedirectEnabled(true);
+    await assert.rejects(api("/api/projects/demo/runs"), ApiError);
+    assert.deepEqual(redirected, ["/"]);
+  } finally {
+    setAuthRedirectEnabled(true);
+    if (descriptor) Object.defineProperty(globalThis, "window", descriptor); else Reflect.deleteProperty(globalThis, "window");
+  }
 });

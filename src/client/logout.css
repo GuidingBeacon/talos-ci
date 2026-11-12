@@ -1,0 +1,69 @@
+.logout-screen { position: relative; isolation: isolate; display: flex; flex-direction: column; min-height: 100dvh; overflow: hidden; background: var(--page); color: var(--ink); outline: none; }
+.logout-sky { position: absolute; z-index: -1; inset: 0; overflow: hidden; pointer-events: none; }
+.logout-grid { position: absolute; inset: 0; opacity: .36; background-image: radial-gradient(var(--line-strong) .8px, transparent .8px); background-size: 32px 32px; mask-image: radial-gradient(ellipse at 50% 38%, #000 5%, transparent 76%); }
+.logout-glow { position: absolute; top: 10%; left: 50%; width: min(780px, 110vw); aspect-ratio: 1; transform: translateX(-50%); background: radial-gradient(ellipse, var(--purple-wash), transparent 68%); opacity: .8; }
+.logout-star { position: absolute; width: var(--star-size); height: var(--star-size); border-radius: 50%; color: var(--blue); background: currentColor; animation: logout-twinkle var(--star-duration) ease-in-out var(--star-delay) infinite; opacity: .25; }
+.logout-star.bright::before, .logout-star.bright::after { content: ""; position: absolute; top: 50%; left: 50%; width: 9px; height: 1px; transform: translate(-50%, -50%); background: currentColor; opacity: .4; }
+.logout-star.bright::after { transform: translate(-50%, -50%) rotate(90deg); }
+.logout-brand { display: flex; align-items: center; gap: 10px; padding: 27px 36px; color: var(--ink-strong); font-size: 23px; font-weight: 600; letter-spacing: -.7px; }
+.logout-brand > .brand-mark { width: 36px; height: 36px; }
+.logout-stage { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; padding: 0 20px 50px; text-align: center; }
+.logout-art { position: relative; width: min(100%, 480px); aspect-ratio: 8 / 5; margin: 0 auto 16px; animation: logout-arrive .75s ease-out both; }
+.logout-links { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--blue); }
+.logout-connections { stroke: var(--line-strong); stroke-width: 1; opacity: .65; }
+.logout-signals { stroke: var(--purple); stroke-width: 1.4; stroke-linecap: round; stroke-dasharray: 12 210; animation: logout-signal 3.8s linear infinite; opacity: .75; }
+.logout-links > circle { fill: currentColor; opacity: .5; animation: logout-node-glow 3s ease-in-out infinite; }
+.logout-orbit { position: absolute; left: 50%; top: 50%; width: 61%; aspect-ratio: 1; border: 1px dashed var(--purple-border); border-radius: 50%; opacity: .48; transform: translate(-50%, -50%); animation: logout-orbit 38s linear infinite; }
+.logout-orbit.inner { width: 43%; border-style: solid; opacity: .25; animation-direction: reverse; }
+.logout-orbit.outer::after { content: ""; position: absolute; top: 13%; left: 14%; width: 4px; height: 4px; border-radius: 50%; background: var(--purple); box-shadow: 0 0 10px var(--purple); }
+.logout-core { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 88px; height: 88px; transform: translate(-50%, -50%); border: 1px solid var(--purple-border); border-radius: 25px; background: var(--surface); box-shadow: 0 0 70px var(--purple-wash), 0 12px 35px var(--shadow-color); animation: logout-core 3.2s ease-in-out infinite; }
+.logout-core > .brand-mark { width: 46px; height: 46px; color: var(--ink-strong); }
+.logout-core-dot { position: absolute; bottom: -4px; right: 11px; width: 9px; height: 9px; border: 2px solid var(--surface); border-radius: 50%; background: var(--green); }
+.logout-node { position: absolute; display: grid; place-items: center; width: 42px; height: 42px; transform: translate(-50%, -50%); border: 1px solid var(--blue-border); border-radius: 13px; color: var(--blue); background: var(--surface); box-shadow: 0 6px 24px var(--shadow-color); animation: logout-node-glow 3s ease-in-out infinite; }
+.logout-node.branch { left: 24.583%; top: 30.667%; animation-delay: -.8s; }
+.logout-node.workflow { left: 76.875%; top: 28.667%; animation-delay: -1.6s; }
+.logout-node.check { left: 22.083%; top: 74%; color: var(--green); border-color: var(--green-border); animation-delay: -2.4s; }
+.logout-node.spark { left: 78.958%; top: 71.333%; color: var(--purple); border-color: var(--purple-border); }
+.logout-copy { position: relative; animation: logout-arrive .65s .1s ease-out both; }
+.logout-copy .eyebrow { margin-bottom: 15px; color: var(--purple); font-size: 10px; letter-spacing: 1.7px; }
+.logout-copy h1 { margin: 0; color: var(--ink-strong); font-size: clamp(28px, 4vw, 38px); font-weight: 500; line-height: 1.25; letter-spacing: -1.3px; }
+.logout-ellipsis { position: absolute; margin-left: 3px; color: var(--muted); animation: logout-node-glow 2.4s ease-in-out infinite; }
+.logout-copy > p { max-width: 390px; margin: 16px auto 0; color: var(--muted); font-size: 14px; line-height: 1.8; }
+.logout-return { width: min(100%, 240px); margin-top: 30px; }
+.logout-progress { height: 2px; overflow: hidden; border-radius: 3px; background: var(--line); }
+.logout-progress > span { display: block; width: 100%; height: 100%; transform-origin: left; background: linear-gradient(90deg, var(--blue), var(--purple)); animation: logout-progress var(--logout-duration) linear both; }
+.logout-return > p { margin-top: 11px; color: var(--muted); font-size: 10px; line-height: 1.8; }
+.logout-insight { display: flex; align-items: center; gap: 13px; margin-top: 44px; padding: 16px 21px; border: 1px solid var(--line); border-radius: 14px; color: var(--purple); background: var(--surface); text-align: left; animation: logout-arrive .65s .15s ease-out both; }
+.logout-insight > svg { flex-shrink: 0; }
+.logout-insight span { font-size: 8px; font-weight: 500; letter-spacing: 1.3px; }
+.logout-insight p { margin-top: 4px; color: var(--text-secondary); font-size: 11px; line-height: 1.7; }
+.logout-footer { padding: 0 20px 25px; color: var(--subtle); font-size: 10px; letter-spacing: .1px; text-align: center; }
+.logout-footer span { color: var(--muted); }
+.logout-recovery { width: min(100%, 440px); margin-top: 24px; }
+.logout-recovery .error-notice { align-items: flex-start; text-align: left; font-size: 12px; line-height: 1.8; }
+.logout-recovery .error-notice > svg { flex-shrink: 0; margin-top: 3px; }
+.logout-recovery > div:last-child { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.logout-has-error .logout-core-dot { background: var(--amber); }
+@keyframes logout-twinkle { 0%, 100% { opacity: .08; transform: scale(.7); } 50% { opacity: .65; transform: scale(1.15); } }
+@keyframes logout-arrive { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes logout-signal { to { stroke-dashoffset: -444; } }
+@keyframes logout-orbit { to { transform: translate(-50%, -50%) rotate(360deg); } }
+@keyframes logout-core { 0%, 100% { transform: translate(-50%, -50%) scale(.97); } 50% { transform: translate(-50%, -50%) scale(1.02); } }
+@keyframes logout-node-glow { 0%, 100% { opacity: .6; } 50% { opacity: 1; } }
+@keyframes logout-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (max-width: 600px) {
+  .logout-brand { padding: 22px 23px; font-size: 21px; }
+  .logout-stage { padding-top: 24px; padding-bottom: 38px; }
+  .logout-art { margin-bottom: 28px; }
+  .logout-core { width: 76px; height: 76px; border-radius: 22px; }
+  .logout-core > .brand-mark { width: 42px; height: 42px; }
+  .logout-node { width: 36px; height: 36px; border-radius: 11px; }
+  .logout-copy > p { max-width: 280px; font-size: 13px; }
+  .logout-insight { margin-top: 35px; padding: 14px 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .logout-screen *, .logout-screen *::before, .logout-screen *::after { animation: none !important; transition: none !important; }
+  .logout-core { transform: translate(-50%, -50%); }
+  .logout-star { opacity: .3; }
+  .logout-progress > span { transform: scaleX(1); }
+}
