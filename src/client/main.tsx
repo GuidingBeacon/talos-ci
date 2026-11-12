@@ -23,6 +23,7 @@ import { clearBrowserLogs, installBrowserLogging } from "./browser-logging.js";
 import { WorkspaceDataStatus } from "./WorkspaceDataStatus.js";
 import type { WorkspaceDataLoad } from "./WorkspaceDataStatus.js";
 import { api, ApiError, getWorkspaceScope, setAuthRedirectEnabled, setWorkspaceScope } from "./api.js";
+import { createRefreshQueue } from "./refresh-queue.js";
 import { TalosMark } from "./TalosMark.js";
 import { Welcome } from "./Welcome.js";
 import { DeliveryPreview } from "./DeliveryPreview.js";
@@ -259,7 +260,7 @@ function App({ onReady, onLeaving }: { onReady: () => void; onLeaving: (active: 
   const currentDataLoad: WorkspaceDataLoad = dataLoad.key === dataKey ? dataLoad : { key: dataKey, status: "loading", loadedAt: null, message: "" };
   const dataAvailable = demo || Boolean(currentDataLoad.loadedAt);
   const scopedProjects = selectedId === "all" ? projects : projects.filter((project) => project.id === selectedId);
-  const dataHasError = currentDataLoad.status === "error" || scopedProjects.some((project) => project.sync?.status === "error");
+  const dataHasError = Boolean(currentDataLoad.message) || currentDataLoad.status === "error" || scopedProjects.some((project) => project.sync?.status === "error");
   const selectedProjectName = activeProject?.fullName ?? (selectedId === "all" ? "All repositories" : "Choose a project");
   const displayRuns = demo ? demoRuns : dataAvailable ? dataset.runs : [];
   const displayPulls = demo ? demoPulls : dataAvailable ? dataset.pulls : [];
@@ -323,7 +324,7 @@ function App({ onReady, onLeaving }: { onReady: () => void; onLeaving: (active: 
     return pending;
   }, [applyBootstrap]);
 
-  const loadWorkspace = useCallback(async (forceSync = false) => {
+  const readWorkspace = useCallback(async (forceSync = false) => {
     if (logoutStarted.current || demo || !auth?.connected || !workspaceReady) return;
     const requestId = ++dataRequest.current;
     const scope = getWorkspaceScope();
@@ -333,7 +334,7 @@ function App({ onReady, onLeaving }: { onReady: () => void; onLeaving: (active: 
       setAllOverview({ runs: [], pulls: [] });
       return;
     }
-    setDataLoad((current) => ({ key: dataKey, status: "loading", loadedAt: current.key === dataKey ? current.loadedAt : null, message: "" }));
+    setDataLoad((current) => ({ key: dataKey, status: "loading", loadedAt: current.key === dataKey ? current.loadedAt : null, message: current.key === dataKey ? current.message : "" }));
     try {
       let syncFailure: unknown;
       if (forceSync) {
@@ -377,6 +378,8 @@ function App({ onReady, onLeaving }: { onReady: () => void; onLeaving: (active: 
       if (isCurrent()) setDataLoad((current) => ({ key: dataKey, status: "error", loadedAt: current.key === dataKey ? current.loadedAt : null, message: reason instanceof Error ? reason.message : "Could not load repository data." }));
     }
   }, [auth?.connected, dataKey, demo, projectIds, projectNames, selectedId, workspaceReady]);
+  const workspaceRefresh = useMemo(() => createRefreshQueue(readWorkspace), [readWorkspace]);
+  const loadWorkspace = workspaceRefresh.request;
 
   useEffect(() => { void fetchAuth().catch(() => {}); }, [fetchAuth]);
   useEffect(() => {
@@ -421,7 +424,7 @@ function App({ onReady, onLeaving }: { onReady: () => void; onLeaving: (active: 
     resumeRepositorySetup.current = false;
     setAddOpen(true);
   }, [adminSetup, auth?.connected, demo, loading, workspace]);
-  useEffect(() => { void loadWorkspace(); }, [loadWorkspace]);
+  useEffect(() => { void workspaceRefresh.request(); return workspaceRefresh.cancelPending; }, [workspaceRefresh]);
   useEffect(() => {
     document.title = adminSetup ? `GitHub administration · ${APP_NAME}` : !auth?.connected && !demo ? `${APP_NAME} · ${APP_TAGLINE}` : !workspaceReady ? `Account setup · ${APP_NAME}` : `${view === "pulls" ? "Pull requests" : view[0]!.toUpperCase() + view.slice(1)} · ${APP_NAME}`;
   }, [adminSetup, auth?.connected, demo, view, workspaceReady]);

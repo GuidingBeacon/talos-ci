@@ -92,5 +92,19 @@ test("populated views use a compact summary and multi-repository sync time refle
   assert.match(html, /Last successful sync: <time datetime="2026-11-11T20:00:00Z"/i);
   const refreshing = render({ loading: true, counts: { workflows: 1, runs: 1, pulls: 0, activity: 0 } });
   assert.match(refreshing, /panel compact/);
-  assert.match(refreshing, /Refreshing repository data/);
+  assert.match(refreshing, /Repository data is available/);
+  assert.match(refreshing, /sr-only[^>]*role="status">Refreshing repository data/);
+  assert.doesNotMatch(refreshing, /<p>Keeping your current data/);
+});
+
+test("background refresh preserves empty-state guidance, actions, and known failures", () => {
+  const empty = render({ loading: true, counts: { workflows: 1, runs: 0, pulls: 0, activity: 0 } });
+  assert.match(empty, /Your workflows are ready for a first run/);
+  assert.match(empty, /View workflows/);
+  assert.match(empty, /View GitHub Actions/);
+  const failed = render({ loading: true, error: "GitHub access was revoked." });
+  assert.match(failed, /Repository data needs attention/);
+  assert.match(failed, /GitHub access was revoked/);
+  assert.match(failed, /Showing the last loaded data/);
+  assert.match(failed, /Review repository access/);
 });
