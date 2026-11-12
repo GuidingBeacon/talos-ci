@@ -1,7 +1,7 @@
 import "dotenv/config";
 import express from "express";
 import cookieParser from "cookie-parser";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { db } from "./db.js";
 import { HttpError } from "./errors.js";
@@ -23,6 +23,7 @@ import {
   type ProjectRow,
 } from "./integrations.js";
 import { parseRepositoryUrl } from "../shared/repository.js";
+import { applicationBuildId } from "../shared/application.js";
 import type { WorkflowDefinition } from "../shared/workflow.js";
 
 import { accountRoutes } from "./account-routes.js";
@@ -32,6 +33,7 @@ import { accessibleProjects, listWorkspaces, ownedWorkspace, workspaceProjects, 
 
 export const app = express();
 const port = Number(process.env.PORT ?? 3001);
+const instanceId = randomUUID();
 const repositoryAccessCache = new Map<string, { permissions: Json; expiresAt: number }>();
 
 declare global {
@@ -166,6 +168,7 @@ app.get("/auth/status", (request, response) => {
 });
 
 app.get("/healthz", (_request, response) => response.json({ status: "ok", service: "talos" }));
+app.get("/api/version", (_request, response) => response.json({ buildId: applicationBuildId, instanceId }));
 
 app.get("/auth/github", (request, response, next) => {
   if (!oauthConfigured()) {
@@ -554,7 +557,7 @@ app.use("/api", (_request, response) => response.status(404).json({ error: "API 
 if (process.env.NODE_ENV === "production") {
   const webPath = resolve(process.cwd(), "dist");
   app.use(express.static(webPath, { index: false, maxAge: "1h" }));
-  app.get(/.*/, (_request, response) => response.sendFile(resolve(webPath, "index.html")));
+  app.get(/.*/, (_request, response) => { response.set("Cache-Control", "no-store"); response.sendFile(resolve(webPath, "index.html")); });
 }
 
 app.use((error: unknown, request: express.Request, response: express.Response, _next: express.NextFunction) => {

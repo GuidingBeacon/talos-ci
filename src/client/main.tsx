@@ -15,6 +15,7 @@ import { APP_NAME, APP_TAGLINE } from "../shared/branding.js";
 import { AccountSettings, GitHubAdminSetup, GitHubSetupDialog, RepositoryPicker, WorkspaceDialog, WorkspaceSwitcher } from "./AccountSetup.js";
 import { AccountSetupGate, workspaceIsReady } from "./AccountSetupGate.js";
 import { AIProviderSettings } from "./AIProviderSettings.js";
+import { ApplicationUpdates } from "./ApplicationUpdates.js";
 import { WorkspaceDataStatus } from "./WorkspaceDataStatus.js";
 import type { WorkspaceDataLoad } from "./WorkspaceDataStatus.js";
 import { api, getWorkspaceScope, setWorkspaceScope } from "./api.js";
@@ -26,6 +27,7 @@ import { AppearanceSettings, ThemeSwitcher, useTheme } from "./theme.js";
 import type { ThemeControls } from "./theme.js";
 import "./styles.css";
 import "./ai-provider.css";
+import "./application-updates.css";
 import "./workspace-data-status.css";
 import "./welcome.css";
 import "./delivery-preview.css";
@@ -185,7 +187,7 @@ function ErrorNotice({ text, onDismiss }: { text: string; onDismiss?: () => void
   return <div className="error-notice" role="alert"><AlertCircle size={17} /><span>{text}</span>{onDismiss && <button aria-label="Dismiss error" onClick={onDismiss}><X size={16} /></button>}</div>;
 }
 
-function App() {
+function App({ onReady }: { onReady: () => void }) {
   const adminSetup = window.location.pathname === "/setup/github";
   const setupRequired = useRef(new URL(window.location.href).searchParams.get("setup") === "required");
   const resumeRepositorySetup = useRef(new URL(window.location.href).searchParams.get("installation") === "updated");
@@ -247,6 +249,9 @@ function App() {
   const displayRuns = demo ? demoRuns : dataAvailable ? dataset.runs : [];
   const displayPulls = demo ? demoPulls : dataAvailable ? dataset.pulls : [];
   const displayWorkflows = demo ? demoWorkflows : dataAvailable ? dataset.workflows : [];
+  useEffect(() => {
+    if (!loading && (adminSetup || !auth?.connected || !workspaceReady || demo || currentDataLoad.status !== "loading")) onReady();
+  }, [loading, adminSetup, auth?.connected, workspaceReady, demo, currentDataLoad.status, onReady]);
 
   const applyBootstrap = useCallback((bootstrap: Bootstrap) => {
     const nextScope = bootstrap.workspace?.id ?? "";
@@ -1122,4 +1127,4 @@ function RunDrawer({ run, details, loading, demo, onClose, onAction }: { run: Ru
   </aside></div>;
 }
 
-createRoot(document.getElementById("root")!).render(<React.StrictMode><App /></React.StrictMode>);
+createRoot(document.getElementById("root")!).render(<React.StrictMode><ApplicationUpdates>{(onReady) => <App onReady={onReady} />}</ApplicationUpdates></React.StrictMode>);
