@@ -20,6 +20,9 @@
 .application-update-notice p { margin-top: 5px; color: var(--muted); font-size: 11px; line-height: 1.7; }
 .application-update-notice .icon-button { flex-shrink: 0; width: 26px; height: 26px; }
 .application-update-notice.reconnecting { color: var(--amber); border-color: var(--amber-border); }
+.startup-recovery-error { margin: 18px 0; font-size: 12px; line-height: 1.8; }
+.startup-recovery-error > svg { flex-shrink: 0; }
+.startup-recovery-screen .application-update-card > .button { margin-top: 22px; }
 @media (max-width: 600px) {
   .application-update-card { padding: 26px 22px; }
   .application-update-card h1 { font-size: 23px; }

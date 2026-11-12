@@ -130,7 +130,7 @@ export function ApplicationUpdates({ children }: { children: (onReady: () => voi
     </main>}
     {phase === "idle" && (unavailable || completed) && <div className={`application-update-notice ${unavailable ? "reconnecting" : ""}`} role="status">
       {unavailable ? <AlertCircle size={18} /> : <CheckCircle2 size={18} />}
-      <div><strong>{unavailable ? "Connection interrupted" : "Talos is up to date"}</strong><p>{unavailable ? "Reconnecting to Talos. Your current page is still available." : "Overview is ready. You can continue using your workspace."}</p></div>
+      <div><strong>{unavailable ? "Connection interrupted" : "Talos is up to date"}</strong><p>{unavailable ? "Reconnecting to Talos. Your current page is still available." : "The application has been updated. You’re back on the home page."}</p></div>
       {unavailable ? <button className="icon-button" aria-label="Retry connection" onClick={() => retry.current()}><RefreshCw size={16} /></button> : <button className="icon-button" aria-label="Dismiss update notification" onClick={() => setCompleted(false)}><X size={16} /></button>}
     </div>}
   </>;

@@ -6,6 +6,10 @@ import { resolve } from "node:path";
 const apiProxy: ProxyOptions = {
   target: "http://localhost:3001",
   configure(proxy) {
+    proxy.on("error", (_error, _request, response) => {
+      if (!response || !("writeHead" in response) || response.headersSent || response.writableEnded) return;
+      response.writeHead(503, { "Content-Type": "application/json", "Cache-Control": "no-store", "Retry-After": "3" }).end(JSON.stringify({ error: "Talos is restarting or temporarily unavailable. We’ll reconnect when the server is ready.", code: "TALOS_UNAVAILABLE" }));
+    });
     // Preserve the actual browser address so network clients cannot use local-only setup.
     proxy.on("proxyReq", (proxyRequest, request) => {
       const address = request.socket.remoteAddress ?? "unknown";

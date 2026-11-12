@@ -62,6 +62,8 @@ Application updates return users to **Overview**. During local development, brow
 
 Production clients check the public, uncached `/api/version` endpoint every ten seconds and when the page becomes visible. A different release identifier triggers the same update screen and Overview-first reload. Temporary connection failures show a reconnecting notice and retry automatically. An update that receives stale browser assets offers **Reload Overview** instead of entering an automatic reload loop. A browser must already have this update-aware version loaded to detect subsequent deployments.
 
+If the initial account or workspace request fails during a restart, the home page shows a recovery screen with **Try again**. Temporary failures retry every five seconds while the page is visible, and immediately on returning to the page or reconnecting. A successful retry clears the startup error and opens the correct home/setup/workspace view. Failed workspace reads never imply that account setup is missing. The development proxy returns a structured, uncached 503 when the API is unreachable; empty gateway errors also receive an actionable message. Only startup read requests retry automatically; writes are not replayed.
+
 ## Implemented behavior and limits
 
 - Clone URL parsing accepts HTTPS, `git@github.com:owner/repo.git`, and `ssh://git@github.com/owner/repo.git`. Only GitHub.com is supported.
