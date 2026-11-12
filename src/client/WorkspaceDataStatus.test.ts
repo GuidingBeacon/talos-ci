@@ -43,6 +43,7 @@ test("confirmed empty workflow results show where to add a workflow and the last
   assert.match(html, /https:\/\/github.com\/GuidingBeacon\/talos-ci\/actions\/new/);
   assert.match(html, /datetime="2026-11-11T20:00:00Z"/i);
   assert.match(html, /Repository synchronization details/);
+  assert.match(html, /Auto-sync every minute/);
 });
 
 test("a discovered workflow with no runs offers a path to the first execution", () => {

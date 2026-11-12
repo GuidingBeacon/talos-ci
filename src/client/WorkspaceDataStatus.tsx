@@ -78,7 +78,7 @@ export function WorkspaceDataStatus({ view, projects, loading, loaded, error, co
           <li><strong>{projects.length}</strong> repositor{projects.length === 1 ? "y" : "ies"} connected</li>
           {loaded && <><li><strong>{counts.workflows}</strong> workflow{counts.workflows === 1 ? "" : "s"}</li><li><strong>{counts.runs}</strong> execution{counts.runs === 1 ? "" : "s"}</li><li><strong>{counts.pulls}</strong> open PR{counts.pulls === 1 ? "" : "s"}</li></>}
         </ul>
-        <p className="data-status-last-sync">{lastSync ? <>Last successful sync: <time dateTime={lastSync}>{syncTime(lastSync)}</time></> : "No successful synchronization yet"}</p>
+        <p className="data-status-last-sync"><span>Auto-sync every minute</span><span aria-hidden="true"> · </span>{lastSync ? <>Last successful sync: <time dateTime={lastSync}>{syncTime(lastSync)}</time></> : "No successful synchronization yet"}</p>
       </div>
       <div className="data-status-actions">
         {!issue && !waiting && !pending && !hasViewData && counts.workflows > 0 && (view === "overview" || view === "executions") && <button className="button primary" type="button" onClick={onWorkflows}><Workflow size={14} /> View workflows <ArrowRight size={13} /></button>}

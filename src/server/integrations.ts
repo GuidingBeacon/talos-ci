@@ -169,13 +169,14 @@ export async function syncProject(project: ProjectRow, reason = "sync"): Promise
   } catch (error) {
     const message = error instanceof Error ? error.message : "Synchronization failed unexpectedly.";
     db.prepare("INSERT INTO sync_state (project_id, status, message, updated_at) VALUES (?, 'error', ?, ?) ON CONFLICT(project_id) DO UPDATE SET status='error', message=excluded.message, updated_at=excluded.updated_at").run(project.id, message, now());
+    publish(project.id, "sync-error");
     throw error;
   } finally {
     locks.delete(project.id);
   }
 }
 
-export async function refreshProject(project: ProjectRow, reason = "reconcile"): Promise<void> {
+export async function refreshProject(project: ProjectRow, reason = "reconciled"): Promise<void> {
   await syncProject(project, reason);
 }
 

@@ -381,7 +381,9 @@ function App() {
     const refresh = () => { void loadWorkspace(); };
     events.addEventListener("connected", refresh);
     events.addEventListener("sync", refresh);
+    events.addEventListener("reconcile", refresh); // Support servers running the earlier event name.
     events.addEventListener("reconciled", refresh);
+    events.addEventListener("sync-error", refresh);
     events.addEventListener("manual-sync", refresh);
     events.addEventListener("project-added", refresh);
     events.addEventListener("dispatch", refresh);
