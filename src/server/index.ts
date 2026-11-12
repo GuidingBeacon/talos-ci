@@ -26,6 +26,7 @@ import { parseRepositoryUrl } from "../shared/repository.js";
 import type { WorkflowDefinition } from "../shared/workflow.js";
 
 import { accountRoutes } from "./account-routes.js";
+import { aiRoutes } from "./ai-routes.js";
 import { appOrigin, canConfigureLocally, githubAppConfigured, githubSetting, installUrl, oauthCallbackUrl } from "./configuration.js";
 import { accessibleProjects, listWorkspaces, ownedWorkspace, workspaceProjects, linkProject, unlinkProject } from "./workspaces.js";
 
@@ -71,6 +72,7 @@ app.use((request, response, next) => {
   next();
 });
 app.use(accountRoutes);
+app.use(aiRoutes);
 
 function consumeOAuthState(value: string | undefined, cookieValue: string | undefined): { code_verifier: string | null } | undefined {
   if (!value || !cookieValue || value !== cookieValue) return undefined;
@@ -132,6 +134,7 @@ async function requireProjectAccess(request: express.Request, response: express.
 }
 
 function safeError(error: unknown): { status: number; message: string; code?: string } {
+  if (error instanceof SyntaxError && "type" in error && error.type === "entity.parse.failed") return { status: 400, message: "Send a valid JSON request body.", code: "INVALID_JSON" };
   if (error instanceof GitHubError) {
     const status = error.status === 401 ? 401 : error.status === 403 ? 403 : error.status === 404 ? 404 : 502;
     return {

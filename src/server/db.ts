@@ -52,6 +52,15 @@ db.exec(`
     ciphertext TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS ai_configuration (
+    owner TEXT PRIMARY KEY,
+    provider TEXT NOT NULL,
+    model TEXT NOT NULL,
+    base_url TEXT NOT NULL,
+    api_key_ciphertext TEXT,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS configuration_states (
     state TEXT PRIMARY KEY,
     expires_at TEXT NOT NULL
