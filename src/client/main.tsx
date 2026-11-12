@@ -17,6 +17,7 @@ import { AccountSetupGate, workspaceIsReady } from "./AccountSetupGate.js";
 import { AIProviderSettings } from "./AIProviderSettings.js";
 import { ApplicationUpdates } from "./ApplicationUpdates.js";
 import { StartupRecovery } from "./StartupRecovery.js";
+import { clearBrowserLogs, installBrowserLogging } from "./browser-logging.js";
 import { WorkspaceDataStatus } from "./WorkspaceDataStatus.js";
 import type { WorkspaceDataLoad } from "./WorkspaceDataStatus.js";
 import { api, ApiError, getWorkspaceScope, setWorkspaceScope } from "./api.js";
@@ -32,6 +33,8 @@ import "./application-updates.css";
 import "./workspace-data-status.css";
 import "./welcome.css";
 import "./delivery-preview.css";
+
+installBrowserLogging();
 
 type View = "overview" | "executions" | "workflows" | "pulls" | "activity" | "settings";
 type JsonRecord = Record<string, unknown>;
@@ -498,6 +501,7 @@ function App({ onReady }: { onReady: () => void }) {
   };
   const signOut = async () => {
     await api("/auth/logout", { method: "POST" });
+    clearBrowserLogs();
     dataRequest.current++;
     accountLogin.current = ""; setWorkspaceScope("");
     setAuth((current) => current ? { ...current, connected: false, login: null } : null);
@@ -1091,7 +1095,7 @@ function Settings({ project, demo, installUrl, onSync, theme, account, ai }: { p
       <Panel className="settings-card"><div className="eyebrow">GRANTED REPOSITORY PERMISSIONS</div><h3>GitHub App access</h3><p className="settings-description">These permissions come from the repository’s GitHub App installation.</p><div className="permission-list">{["actions", "checks", "contents", "metadata", "pull_requests"].map((key) => <div className="permission-row" key={key}><span><CheckCircle2 size={15} /> {key.replace("_", " ")}</span><code>{asText(project.permissions[key], key === "metadata" ? "read" : "not granted")}</code></div>)}</div></Panel>
       <Panel className="settings-card wide"><div className="eyebrow">SYNCHRONIZATION</div><h3>Your delivery context stays connected</h3><p className="settings-description">Talos refreshes connected repositories automatically every minute and when you return to the app. Public HTTPS installations can also receive signed GitHub webhooks for faster updates.</p><div className="sync-facts"><span><i className="green-dot" /> Automatic refresh</span><span><i className="green-dot" /> Live browser updates</span><span><i className="green-dot" /> Changes recorded in activity</span></div></Panel>
     </div>}
-    <div className="page-footnote"><LockKeyhole size={14} /> Your repository access is checked before data is loaded or actions are sent.</div>
+    <div className="page-footnote"><LockKeyhole size={14} /> Your repository access is checked before data is loaded or actions are sent. <a className="text-link" href="/debug">Application logs <ArrowUpRight size={12} /></a></div>
   </div>;
 }
 

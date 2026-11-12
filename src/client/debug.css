@@ -1,0 +1,75 @@
+.debug-page { min-height: 100dvh; background: var(--page); }
+.debug-header { display: flex; align-items: center; gap: 22px; min-height: 76px; padding: 16px 32px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.debug-brand { display: flex; align-items: center; gap: 9px; color: var(--ink-strong); font-size: 21px; letter-spacing: -.6px; }
+.debug-header-label { padding-left: 22px; border-left: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.debug-header > div { display: flex; align-items: center; gap: 16px; margin-left: auto; }
+.debug-main { max-width: 1800px; margin: 0 auto; padding: 32px; }
+.debug-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
+.debug-heading h1 { margin: 8px 0; color: var(--ink-strong); font-size: 28px; font-weight: 600; letter-spacing: -.8px; }
+.debug-heading p { color: var(--muted); font-size: 13px; line-height: 1.8; }
+.debug-live { display: flex; flex-shrink: 0; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--green-border); border-radius: 7px; color: var(--green); background: var(--green-wash); font-size: 11px; }
+.debug-live i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.debug-live.inactive { color: var(--muted); background: var(--raised); border-color: var(--line); }
+.debug-access { display: flex; align-items: flex-start; gap: 16px; padding: 22px; margin-bottom: 20px; }
+.debug-access > svg { flex-shrink: 0; margin-top: 4px; color: var(--purple); }
+.debug-access > div { min-width: 0; flex: 1; }
+.debug-access h2 { font-size: 15px; font-weight: 500; }
+.debug-access p { max-width: 740px; margin: 7px 0; color: var(--muted); font-size: 12px; line-height: 1.8; }
+.debug-access form { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 15px; }
+.debug-access form .text-input { width: min(100%, 400px); }
+.debug-main > .error-notice { margin-bottom: 20px; }
+.debug-main > .error-notice > .text-link { flex-shrink: 0; margin-left: auto; }
+.debug-console { overflow: hidden; }
+.debug-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 18px; }
+.debug-search { display: flex; flex: 1; align-items: center; min-width: 240px; gap: 10px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--wash); color: var(--muted); }
+.debug-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 12px; }
+.debug-toolbar .text-input { width: 140px; min-height: 40px; font-size: 12px; }
+.debug-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 0 18px 16px; color: var(--muted); font-size: 11px; }
+.debug-controls > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.debug-controls .button { min-height: 32px; padding: 0 10px; font-size: 11px; }
+.debug-controls b { color: var(--ink); font-weight: 500; }
+.debug-follow { display: flex; align-items: center; gap: 7px; margin-right: 10px; }
+.debug-follow input { accent-color: var(--accent-solid); }
+.debug-column-head, .debug-entry > summary { display: grid; grid-template-columns: 112px 70px 112px minmax(0, 1fr); gap: 12px; padding: 10px 18px; }
+.debug-column-head { border-block: 1px solid var(--line); color: var(--muted); background: var(--wash); font-size: 10px; }
+.debug-log-list { height: min(66dvh, 820px); min-height: 300px; overflow: auto; background: var(--surface); overscroll-behavior: contain; }
+.debug-entry { border-bottom: 1px solid var(--line-soft); font-size: 11px; }
+.debug-entry > summary { align-items: start; cursor: pointer; list-style: none; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; line-height: 1.75; }
+.debug-entry > summary::-webkit-details-marker { display: none; }
+.debug-entry > summary:hover, .debug-entry[open] > summary { background: var(--wash); }
+.debug-entry time, .debug-source { color: var(--muted); overflow-wrap: anywhere; }
+.debug-level { justify-self: start; padding: 0 5px; color: var(--blue); background: var(--blue-wash); border-radius: 4px; font-size: 10px; text-transform: uppercase; }
+.level-debug .debug-level { color: var(--muted); background: var(--raised); }
+.level-warn .debug-level { color: var(--amber); background: var(--amber-wash); }
+.level-error .debug-level { color: var(--red); background: var(--red-wash); }
+.debug-message { display: flex; align-items: flex-start; gap: 7px; min-width: 0; color: var(--ink); overflow-wrap: anywhere; white-space: pre-wrap; }
+.debug-message svg { flex-shrink: 0; margin-top: 4px; color: var(--muted); }
+.debug-entry[open] .debug-message svg { transform: rotate(90deg); }
+.debug-entry pre { max-height: 420px; overflow: auto; padding: 16px 20px; margin: 0 18px 14px; border: 1px solid var(--line); border-radius: 7px; color: var(--text-secondary); background: var(--page); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; line-height: 1.8; }
+.debug-empty { display: grid; align-content: center; justify-items: center; gap: 12px; min-height: 280px; padding: 30px; color: var(--muted); text-align: center; }
+.debug-empty strong { color: var(--ink); font-size: 13px; font-weight: 500; }
+.debug-empty p { font-size: 12px; }
+.debug-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 14px 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10px; }
+.debug-footer > div { display: flex; gap: 16px; }
+.debug-retention { display: flex; align-items: flex-start; gap: 9px; margin-top: 18px; color: var(--muted); font-size: 11px; line-height: 1.8; }
+.debug-retention svg { flex-shrink: 0; margin-top: 3px; }
+@media (max-width: 700px) {
+  .debug-header { gap: 12px; padding: 14px 16px; }
+  .debug-header-label { display: none; }
+  .debug-header > div { gap: 10px; }
+  .debug-main { padding: 24px 14px; }
+  .debug-heading { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .debug-heading h1 { font-size: 25px; }
+  .debug-toolbar { gap: 10px; padding: 14px; }
+  .debug-search { flex-basis: 100%; min-width: 0; }
+  .debug-toolbar > label:not(.debug-search) { flex: 1; }
+  .debug-toolbar .text-input { width: 100%; }
+  .debug-controls { padding: 0 14px 14px; }
+  .debug-follow { flex-basis: 100%; margin: 0 0 4px; }
+  .debug-column-head { display: none; }
+  .debug-entry > summary { grid-template-columns: 100px 58px minmax(0, 1fr); gap: 8px; padding: 12px 14px; }
+  .debug-message { grid-column: 1 / -1; }
+  .debug-source { font-size: 10px; }
+  .debug-entry pre { margin-inline: 12px; padding: 12px; }
+  .debug-access { padding: 18px; gap: 12px; }
+}

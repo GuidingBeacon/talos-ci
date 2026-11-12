@@ -7,3 +7,4 @@ data/
 !.env.example
 .DS_Store
 *.log
+*.log.1

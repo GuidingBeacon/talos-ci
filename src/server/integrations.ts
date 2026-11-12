@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { Response } from "express";
 import { db } from "./db.js";
 import { HttpError } from "./errors.js";
+import { writeLog } from "./logging.js";
 import { githubAppConfigured, githubSetting } from "./configuration.js";
 import { githubCollection, githubGet, githubPages, githubPost, githubPut, githubText, mintInstallationToken, type Json } from "./github.js";
 import { addWorkflowDispatchTrigger, parseWorkflow, type WorkflowDefinition } from "../shared/workflow.js";
@@ -132,6 +133,8 @@ export async function installationToken(installationId: number): Promise<string>
 export async function syncProject(project: ProjectRow, reason = "sync"): Promise<void> {
   if (locks.has(project.id)) return;
   locks.add(project.id);
+  const started = Date.now();
+  writeLog("info", "sync", "Repository synchronization started", { repository: project.full_name, reason });
   db.prepare("INSERT INTO sync_state (project_id, status, message, updated_at) VALUES (?, 'syncing', NULL, ?) ON CONFLICT(project_id) DO UPDATE SET status='syncing', message=NULL, updated_at=excluded.updated_at").run(project.id, now());
   try {
     const token = await installationToken(project.installation_id);
@@ -173,9 +176,11 @@ export async function syncProject(project: ProjectRow, reason = "sync"): Promise
       db.prepare("UPDATE projects SET synced_at = ? WHERE id = ?").run(syncedAt, project.id);
       db.prepare("INSERT INTO sync_state (project_id, status, message, updated_at) VALUES (?, 'connected', NULL, ?) ON CONFLICT(project_id) DO UPDATE SET status='connected', message=NULL, updated_at=excluded.updated_at").run(project.id, syncedAt);
     })();
+    writeLog("info", "sync", "Repository synchronization completed", { repository: project.full_name, reason, workflows: workflowResponse.workflows?.length ?? 0, runs: Math.min(runs.length, 40), openPullRequests: pullSnapshots.length, durationMs: Date.now() - started });
     publish(project.id, reason);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Synchronization failed unexpectedly.";
+    writeLog("error", "sync", "Repository synchronization failed", { repository: project.full_name, reason, error, durationMs: Date.now() - started });
     db.prepare("INSERT INTO sync_state (project_id, status, message, updated_at) VALUES (?, 'error', ?, ?) ON CONFLICT(project_id) DO UPDATE SET status='error', message=excluded.message, updated_at=excluded.updated_at").run(project.id, message, now());
     publish(project.id, "sync-error");
     throw error;

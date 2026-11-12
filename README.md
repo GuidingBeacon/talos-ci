@@ -64,6 +64,18 @@ Production clients check the public, uncached `/api/version` endpoint every ten 
 
 If the initial account or workspace request fails during a restart, the home page shows a recovery screen with **Try again**. Temporary failures retry every five seconds while the page is visible, and immediately on returning to the page or reconnecting. A successful retry clears the startup error and opens the correct home/setup/workspace view. Failed workspace reads never imply that account setup is missing. The development proxy returns a structured, uncached 503 when the API is unreachable; empty gateway errors also receive an actionable message. Only startup read requests retry automatically; writes are not replayed.
 
+## Debug logs
+
+Open **`/debug`** (locally, `http://localhost:5173/debug`) or use **Settings → Application logs**. The startup recovery screen also links to diagnostics. The debug page has its own browser entry point, works before GitHub login/account setup, and stays open during application updates so you can follow reconnects.
+
+The viewer includes server console output, process warnings/uncaught errors, incoming HTTP status/timings and request IDs, outbound GitHub/provider request status/timings, synchronization starts/results/errors, Vite/proxy messages, and browser console/API/runtime errors. Expand a row for details or stack traces; filter by source/level, search request IDs or text, pause/resume, follow the latest entry, or download the currently filtered entries as NDJSON. Server logs refresh every three seconds while the page is visible, and loaded history remains available if the API disconnects. The page retries access checks and log reads after temporary failures.
+
+Trusted loopback development access is automatic. Hosted, production, and network access requires the existing `TALOS_SETUP_TOKEN` (or legacy `RELAY_SETUP_TOKEN`), even for signed-in accounts, because server logs can cover multiple accounts. Enter it in the debug page; it is sent in a request header, held in memory, and never saved in browser storage or placed in a URL. Local-only access honors the same proxy/address/origin restrictions as GitHub administration.
+
+Credentials, authorization/cookie fields, OAuth URL queries, private keys, and known saved secrets are redacted before logs are retained or displayed. Request/response bodies, AI prompts/responses, and raw GitHub job logs are not recorded. This page shows application diagnostics rather than a GitHub Actions log download.
+
+Server/web logs are private rotating NDJSON files in `logs` beside the database (normally `data/logs`); override the directory with `LOG_DIRECTORY`. Each process file retains its current file and one backup, up to roughly 2 MB each, with owner-only file permissions. The viewer loads the latest 1,000 entries initially and up to 5,000 with **Load more history**. If file storage fails, current server-process logs remain available in memory. The browser keeps up to 1,000 live entries and retains the latest 300 redacted entries (up to 500 KB) in that tab’s session storage across reloads; sign-out clears that history. Old logs rotate out, and logs from before this feature was running cannot be recovered.
+
 ## Implemented behavior and limits
 
 - Clone URL parsing accepts HTTPS, `git@github.com:owner/repo.git`, and `ssh://git@github.com/owner/repo.git`. Only GitHub.com is supported.

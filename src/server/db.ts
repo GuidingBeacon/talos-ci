@@ -2,6 +2,7 @@ import Database from "better-sqlite3";
 import { randomBytes, createCipheriv, createDecipheriv, createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { registerLogSecret } from "../shared/debug.js";
 
 // Preserve existing installations; new installations use the Talos database name.
 const defaultDatabasePath = existsSync(resolve("./data/relay.sqlite")) ? "./data/relay.sqlite" : "./data/talos.sqlite";
@@ -19,6 +20,7 @@ if (!process.env.SESSION_SECRET) {
   }
 }
 if (process.env.SESSION_SECRET.length < 32) throw new Error("SESSION_SECRET must contain at least 32 characters.");
+registerLogSecret(process.env.SESSION_SECRET);
 
 export const db = new Database(databasePath);
 db.pragma("journal_mode = WAL");
@@ -149,6 +151,7 @@ function encryptionKey(): Buffer {
 }
 
 export function encryptSecret(value: string): string {
+  registerLogSecret(value);
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", encryptionKey(), iv);
   const ciphertext = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
@@ -160,5 +163,7 @@ export function decryptSecret(value: string): string {
   if (!iv || !tag || !ciphertext) throw new Error("Stored credential has an invalid encrypted format.");
   const decipher = createDecipheriv("aes-256-gcm", encryptionKey(), Buffer.from(iv, "base64url"));
   decipher.setAuthTag(Buffer.from(tag, "base64url"));
-  return Buffer.concat([decipher.update(Buffer.from(ciphertext, "base64url")), decipher.final()]).toString("utf8");
+  const decrypted = Buffer.concat([decipher.update(Buffer.from(ciphertext, "base64url")), decipher.final()]).toString("utf8");
+  registerLogSecret(decrypted);
+  return decrypted;
 }
