@@ -152,7 +152,7 @@ export async function syncProject(project: ProjectRow, reason = "sync"): Promise
     }
 
     const pulls = await githubPages<Json>(token, `/repos/${project.full_name}/pulls?state=open`);
-    const savePull = db.prepare("INSERT INTO pull_requests (project_id, number, pr_json, checks_json, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(project_id, number) DO UPDATE SET pr_json=excluded.pr_json, checks_json=excluded.checks_json, updated_at=excluded.updated_at");
+    const pullSnapshots: { number: number; pull: string; checks: string }[] = [];
     for (const pull of pulls.slice(0, 50)) {
       if (typeof pull.number !== "number") continue;
       const sha = (pull.head as Json | undefined)?.sha;
@@ -161,10 +161,18 @@ export async function syncProject(project: ProjectRow, reason = "sync"): Promise
         const checkResponse = await githubGet<{ check_runs: Json[] }>(token, `/repos/${project.full_name}/commits/${sha}/check-runs?per_page=100`);
         checks = checkResponse.check_runs ?? [];
       }
-      savePull.run(project.id, pull.number, JSON.stringify(pull), JSON.stringify(checks), now());
+      pullSnapshots.push({ number: pull.number, pull: JSON.stringify(pull), checks: JSON.stringify(checks) });
     }
-    db.prepare("UPDATE projects SET synced_at = ? WHERE id = ?").run(now(), project.id);
-    db.prepare("INSERT INTO sync_state (project_id, status, message, updated_at) VALUES (?, 'connected', NULL, ?) ON CONFLICT(project_id) DO UPDATE SET status='connected', message=NULL, updated_at=excluded.updated_at").run(project.id, now());
+    // The open-PR list is a snapshot: merged/closed PRs disappear from GitHub's
+    // response. Fetch every retained PR's checks before replacing the cache.
+    db.transaction(() => {
+      db.prepare("DELETE FROM pull_requests WHERE project_id = ?").run(project.id);
+      const savePull = db.prepare("INSERT INTO pull_requests (project_id, number, pr_json, checks_json, updated_at) VALUES (?, ?, ?, ?, ?)");
+      const syncedAt = now();
+      for (const snapshot of pullSnapshots) savePull.run(project.id, snapshot.number, snapshot.pull, snapshot.checks, syncedAt);
+      db.prepare("UPDATE projects SET synced_at = ? WHERE id = ?").run(syncedAt, project.id);
+      db.prepare("INSERT INTO sync_state (project_id, status, message, updated_at) VALUES (?, 'connected', NULL, ?) ON CONFLICT(project_id) DO UPDATE SET status='connected', message=NULL, updated_at=excluded.updated_at").run(project.id, syncedAt);
+    })();
     publish(project.id, reason);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Synchronization failed unexpectedly.";
