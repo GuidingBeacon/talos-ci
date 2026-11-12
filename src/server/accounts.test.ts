@@ -78,6 +78,19 @@ async function workspace(cookie: string, name: string): Promise<Workspace> {
   return (await response.json() as { workspace: Workspace }).workspace;
 }
 
+test("application version is public, stable for this process, uncached, and contains no account or credential data", async () => {
+  const first = await call("/api/version");
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get("cache-control"), "no-store");
+  const version = await first.json() as { buildId: string; instanceId: string };
+  assert.equal(version.buildId, "development");
+  assert.match(version.instanceId, /^[0-9a-f-]{36}$/);
+  assert.deepEqual(Object.keys(version).sort(), ["buildId", "instanceId"]);
+  assert.deepEqual(await (await call("/api/version")).json(), version);
+  assert.equal(calls.length, 0, "version checks never contact GitHub");
+  assert.equal((await call("/api/bootstrap")).status, 401, "workspace data remains private");
+});
+
 test("unconfigured login guides local administrators to setup and hosted visitors to administrator help", async () => {
   const secret = process.env.GITHUB_CLIENT_SECRET;
   delete process.env.GITHUB_CLIENT_SECRET;

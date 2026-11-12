@@ -47,7 +47,7 @@ The **Build application** workflow in `.github/workflows/build.yml` runs on push
 
 - `npm run dev` — Vite browser app and the TypeScript API server.
 - `npm test` — isolated in-memory tests for OAuth/PKCE, token refresh, setup access, workspace isolation, repository selection, AI provider settings/context, parsers, webhooks, and dispatch/reconciliation. GitHub and AI provider calls are mocked.
-- `npm run build` — strict TypeScript check, production web bundle, and bundled API server.
+- `npm run build` — strict TypeScript check, production web bundle, and bundled API server with a shared release identifier.
 - `npm start` — production API plus the built static web app; set `NODE_ENV=production`.
 
 The API listens on `PORT` (default `3001`); `/healthz` is a readiness endpoint. The SQLite database path is configurable with `DATABASE_PATH`; new installations default to `data/talos.sqlite`. Existing `data/relay.sqlite` installations are detected automatically, and explicit database paths keep working. If `SESSION_SECRET` is absent, Talos creates a random `session.key` beside the database with owner-only permissions. Back up the database and that key together, or supply and preserve a stable `SESSION_SECRET` of at least 32 characters. Changing or losing the encryption key prevents existing credentials from being decrypted.
@@ -57,6 +57,12 @@ Use the header search, `⌘K` / `Ctrl+K`, or `/` to find pages, repositories, wo
 The repository data panel shows loading, synchronization errors, and empty results separately, with discovered workflow/run/PR counts and the last successful synchronization for each repository. **Auto-sync every minute** runs while the Talos server is running; the browser refreshes after background synchronization and displays any synchronization failures. No webhook is required for local automatic synchronization. **Synchronize now** requests an immediate refresh. Empty views offer the next relevant action: synchronize, view workflows for a first run, add a workflow on GitHub, or review repository access. Missing data stays unknown until loaded, and a snapshot with no runs or pull requests does not report a clear blocker status. Synchronization failures keep the last loaded data visible with an explanation.
 
 Use the sun/moon button in the header or **Settings → Appearance** to choose Light, Dark, or System. Appearance is saved on this device, applies before the app loads, and stays synchronized across tabs. Light is the default for visitors without a saved preference. Saved Dark or System choices are preserved; System follows changes to your device’s color scheme.
+
+Application updates return users to **Overview**. During local development, browser code changes show **Talos is updating** before workspace modules are replaced. The app waits for two successful version checks, reloads the root page, and keeps navigation blocked while Overview’s initial data loads. A completion message appears when the home page is ready. Existing accounts, repository connections, workspace preferences, and appearance are preserved; open dialogs and unsaved form inputs are reset by the reload. Repository synchronization stays on the current page.
+
+Production clients check the public, uncached `/api/version` endpoint every ten seconds and when the page becomes visible. A different release identifier triggers the same update screen and Overview-first reload. Temporary connection failures show a reconnecting notice and retry automatically. An update that receives stale browser assets offers **Reload Overview** instead of entering an automatic reload loop. A browser must already have this update-aware version loaded to detect subsequent deployments.
+
+If the initial account or workspace request fails during a restart, the home page shows a recovery screen with **Try again**. Temporary failures retry every five seconds while the page is visible, and immediately on returning to the page or reconnecting. A successful retry clears the startup error and opens the correct home/setup/workspace view. Failed workspace reads never imply that account setup is missing. The development proxy returns a structured, uncached 503 when the API is unreachable; empty gateway errors also receive an actionable message. Only startup read requests retry automatically; writes are not replayed.
 
 ## Implemented behavior and limits
 
@@ -77,5 +83,7 @@ Terminate HTTPS at the hosting edge, set `APP_URL` to the deployed origin and `N
 Existing `RELAY_SETUP_TOKEN` configuration and setup headers remain supported. Session cookies and saved browser preferences keep their existing storage identifiers so the rebrand preserves sign-in, selected workspaces, and appearance.
 
 Persist and back up the SQLite volume and encryption key. Use a single API process for this MVP because the installation-token cache, SSE fan-out, and reconciliation lock are process-local. For multi-instance deployment, move those pieces and the sync queue to shared infrastructure (for example Postgres plus a durable queue/pub-sub). Ensure the host supports long-lived SSE responses and configure proxy buffering/timeouts accordingly.
+
+Build the web and API together with `npm run build`, deploy `dist` and `dist-server` from that same build, and restart the API process. Both bundles embed the same generated release identifier; deploying one without the other prevents a clean update. Serve the root HTML and `/api/version` without caching so browsers can retrieve the current application. Version checks detect a deployed release, rather than GitHub merges or a build that has not yet been deployed.
 
 The App's read/write permissions are required only for the corresponding features. GitHub installation removal or revoked user access produces an actionable connection/permission error; reinstall/restore permissions and synchronize again.
