@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import type { WorkflowDefinition } from "../shared/workflow.js";
 import type { Workspace } from "../shared/accounts.js";
+import { applicationVersion } from "../shared/application.js";
 import { aiProviders } from "../shared/ai.js";
 import type { AIAssistantAnswer, AIConfigurationStatus } from "../shared/ai.js";
 import { APP_NAME, APP_TAGLINE } from "../shared/branding.js";
@@ -17,9 +18,12 @@ import { AccountSetupGate, workspaceIsReady } from "./AccountSetupGate.js";
 import { AIProviderSettings } from "./AIProviderSettings.js";
 import { ApplicationUpdates } from "./ApplicationUpdates.js";
 import { StartupRecovery } from "./StartupRecovery.js";
+import { LogoutScreen } from "./LogoutScreen.js";
+import { clearBrowserLogs, installBrowserLogging } from "./browser-logging.js";
 import { WorkspaceDataStatus } from "./WorkspaceDataStatus.js";
 import type { WorkspaceDataLoad } from "./WorkspaceDataStatus.js";
-import { api, ApiError, getWorkspaceScope, setWorkspaceScope } from "./api.js";
+import { api, ApiError, getWorkspaceScope, setAuthRedirectEnabled, setWorkspaceScope } from "./api.js";
+import { createRefreshQueue } from "./refresh-queue.js";
 import { TalosMark } from "./TalosMark.js";
 import { Welcome } from "./Welcome.js";
 import { DeliveryPreview } from "./DeliveryPreview.js";
@@ -29,9 +33,13 @@ import type { ThemeControls } from "./theme.js";
 import "./styles.css";
 import "./ai-provider.css";
 import "./application-updates.css";
+import "./logout.css";
+import "./repository-access.css";
 import "./workspace-data-status.css";
 import "./welcome.css";
 import "./delivery-preview.css";
+
+installBrowserLogging();
 
 type View = "overview" | "executions" | "workflows" | "pulls" | "activity" | "settings";
 type JsonRecord = Record<string, unknown>;
@@ -188,7 +196,7 @@ function ErrorNotice({ text, onDismiss }: { text: string; onDismiss?: () => void
   return <div className="error-notice" role="alert"><AlertCircle size={17} /><span>{text}</span>{onDismiss && <button aria-label="Dismiss error" onClick={onDismiss}><X size={16} /></button>}</div>;
 }
 
-function App({ onReady }: { onReady: () => void }) {
+function App({ onReady, onLeaving }: { onReady: () => void; onLeaving: (active: boolean) => void }) {
   const adminSetup = window.location.pathname === "/setup/github";
   const setupRequired = useRef(new URL(window.location.href).searchParams.get("setup") === "required");
   const resumeRepositorySetup = useRef(new URL(window.location.href).searchParams.get("installation") === "updated");
@@ -209,6 +217,8 @@ function App({ onReady }: { onReady: () => void }) {
   const [dataLoad, setDataLoad] = useState<WorkspaceDataLoad>({ key: "", status: "loading", loadedAt: null, message: "" });
   const [allOverview, setAllOverview] = useState<{ runs: Run[]; pulls: Pull[] }>({ runs: [], pulls: [] });
   const [loading, setLoading] = useState(true);
+  const [signingOut, setSigningOut] = useState(false);
+  const logoutStarted = useRef(false);
   const [startupError, setStartupError] = useState("");
   const [startupRetryable, setStartupRetryable] = useState(false);
   const [startupRetrying, setStartupRetrying] = useState(false);
@@ -250,7 +260,7 @@ function App({ onReady }: { onReady: () => void }) {
   const currentDataLoad: WorkspaceDataLoad = dataLoad.key === dataKey ? dataLoad : { key: dataKey, status: "loading", loadedAt: null, message: "" };
   const dataAvailable = demo || Boolean(currentDataLoad.loadedAt);
   const scopedProjects = selectedId === "all" ? projects : projects.filter((project) => project.id === selectedId);
-  const dataHasError = currentDataLoad.status === "error" || scopedProjects.some((project) => project.sync?.status === "error");
+  const dataHasError = Boolean(currentDataLoad.message) || currentDataLoad.status === "error" || scopedProjects.some((project) => project.sync?.status === "error");
   const selectedProjectName = activeProject?.fullName ?? (selectedId === "all" ? "All repositories" : "Choose a project");
   const displayRuns = demo ? demoRuns : dataAvailable ? dataset.runs : [];
   const displayPulls = demo ? demoPulls : dataAvailable ? dataset.pulls : [];
@@ -278,16 +288,20 @@ function App({ onReady }: { onReady: () => void }) {
   }, []);
 
   const fetchAuth = useCallback((): Promise<void> => {
+    if (logoutStarted.current) return Promise.resolve();
     if (authRequest.current) return authRequest.current;
     setStartupRetrying(true);
     const pending = (async () => {
       try {
         const current = await api<AuthStatus>("/auth/status");
+        if (logoutStarted.current) return;
         setAuth(current);
         if (current.connected) {
           let preferred = accountLogin.current === current.login ? getWorkspaceScope() : "";
           if (!preferred) { try { preferred = localStorage.getItem(`relay-workspace:${current.login}`) ?? ""; } catch { /* Storage can be disabled. */ } }
-          applyBootstrap(await api<Bootstrap>(`/api/bootstrap${preferred ? `?workspace=${encodeURIComponent(preferred)}` : ""}`));
+          const bootstrap = await api<Bootstrap>(`/api/bootstrap${preferred ? `?workspace=${encodeURIComponent(preferred)}` : ""}`);
+          if (logoutStarted.current) return;
+          applyBootstrap(bootstrap);
         } else {
           dataRequest.current++;
           accountLogin.current = "";
@@ -297,6 +311,7 @@ function App({ onReady }: { onReady: () => void }) {
         initialized.current = true;
         setStartupError(""); setStartupRetryable(false);
       } catch (reason) {
+        if (logoutStarted.current) return;
         const message = reason instanceof Error ? reason.message : "Could not read connection status.";
         if (!initialized.current) { setStartupError(message); setStartupRetryable(reason instanceof ApiError && reason.retryable); }
         else setError(message);
@@ -309,17 +324,17 @@ function App({ onReady }: { onReady: () => void }) {
     return pending;
   }, [applyBootstrap]);
 
-  const loadWorkspace = useCallback(async (forceSync = false) => {
-    if (demo || !auth?.connected || !workspaceReady) return;
+  const readWorkspace = useCallback(async (forceSync = false) => {
+    if (logoutStarted.current || demo || !auth?.connected || !workspaceReady) return;
     const requestId = ++dataRequest.current;
     const scope = getWorkspaceScope();
-    const isCurrent = () => requestId === dataRequest.current && scope === getWorkspaceScope();
+    const isCurrent = () => !logoutStarted.current && requestId === dataRequest.current && scope === getWorkspaceScope();
     if (!projectIds.length) {
       setDataset(emptyData);
       setAllOverview({ runs: [], pulls: [] });
       return;
     }
-    setDataLoad((current) => ({ key: dataKey, status: "loading", loadedAt: current.key === dataKey ? current.loadedAt : null, message: "" }));
+    setDataLoad((current) => ({ key: dataKey, status: "loading", loadedAt: current.key === dataKey ? current.loadedAt : null, message: current.key === dataKey ? current.message : "" }));
     try {
       let syncFailure: unknown;
       if (forceSync) {
@@ -363,6 +378,8 @@ function App({ onReady }: { onReady: () => void }) {
       if (isCurrent()) setDataLoad((current) => ({ key: dataKey, status: "error", loadedAt: current.key === dataKey ? current.loadedAt : null, message: reason instanceof Error ? reason.message : "Could not load repository data." }));
     }
   }, [auth?.connected, dataKey, demo, projectIds, projectNames, selectedId, workspaceReady]);
+  const workspaceRefresh = useMemo(() => createRefreshQueue(readWorkspace), [readWorkspace]);
+  const loadWorkspace = workspaceRefresh.request;
 
   useEffect(() => { void fetchAuth().catch(() => {}); }, [fetchAuth]);
   useEffect(() => {
@@ -407,7 +424,7 @@ function App({ onReady }: { onReady: () => void }) {
     resumeRepositorySetup.current = false;
     setAddOpen(true);
   }, [adminSetup, auth?.connected, demo, loading, workspace]);
-  useEffect(() => { void loadWorkspace(); }, [loadWorkspace]);
+  useEffect(() => { void workspaceRefresh.request(); return workspaceRefresh.cancelPending; }, [workspaceRefresh]);
   useEffect(() => {
     document.title = adminSetup ? `GitHub administration · ${APP_NAME}` : !auth?.connected && !demo ? `${APP_NAME} · ${APP_TAGLINE}` : !workspaceReady ? `Account setup · ${APP_NAME}` : `${view === "pulls" ? "Pull requests" : view[0]!.toUpperCase() + view.slice(1)} · ${APP_NAME}`;
   }, [adminSetup, auth?.connected, demo, view, workspaceReady]);
@@ -426,7 +443,7 @@ function App({ onReady }: { onReady: () => void }) {
   }, [adminSetup, workspaceReady]);
 
   useEffect(() => {
-    if (demo || !auth?.connected || !workspaceReady) return;
+    if (signingOut || demo || !auth?.connected || !workspaceReady) return;
     const events = new EventSource("/events");
     const refresh = () => { void loadWorkspace(); };
     events.addEventListener("connected", refresh);
@@ -448,7 +465,7 @@ function App({ onReady }: { onReady: () => void }) {
       events.close();
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [auth?.connected, demo, loadWorkspace, workspaceReady]);
+  }, [auth?.connected, demo, loadWorkspace, workspaceReady, signingOut]);
 
   useEffect(() => {
     if (!selectedRun || demo || !selectedRunProject) {
@@ -496,14 +513,26 @@ function App({ onReady }: { onReady: () => void }) {
     setDataset(emptyData); setAllOverview({ runs: [], pulls: [] }); setSelectedId("all"); setSelectedRun(null);
     await fetchAuth();
   };
-  const signOut = async () => {
-    await api("/auth/logout", { method: "POST" });
+  const clearSignedOutSession = useCallback(() => {
+    clearBrowserLogs();
     dataRequest.current++;
     accountLogin.current = ""; setWorkspaceScope("");
     setAuth((current) => current ? { ...current, connected: false, login: null } : null);
     setWorkspace(null); setWorkspaces([]); setProjects([]); setDataset(emptyData); setAllOverview({ runs: [], pulls: [] });
     setDemo(false); setSelectedId("all"); setView("overview"); setSelectedRun(null); setError(""); setNotice(null); setDrawer(null);
     setAddOpen(false); setWorkspaceOpen(false); setSetupOpen(false);
+    setRunDetails(null); setDispatchWorkflow(null); setBranches([]); setEnvironments([]);
+    setAIStatus(null); setAIAnswer(null); setAssistantAnswer(""); setAssistantQuestion(""); setAssistantError(""); setAssistantBusy(false);
+  }, []);
+  const completeSignOut = useCallback(() => { clearBrowserLogs(); window.location.replace("/"); }, []);
+  const signOut = async () => {
+    if (logoutStarted.current) return;
+    logoutStarted.current = true;
+    setAuthRedirectEnabled(false); onLeaving(true);
+    dataRequest.current++; assistantRequest.current++;
+    setDrawer(null); setCommandOpen(false); setSelectedRun(null);
+    setAddOpen(false); setWorkspaceOpen(false); setSetupOpen(false);
+    setSigningOut(true);
   };
   const showRun = (run: Run) => { setSelectedRun(run); setRunDetails(null); };
   const runAction = async (run: Run, action: "cancel" | "rerun" | "rerun-failed") => {
@@ -625,6 +654,7 @@ function App({ onReady }: { onReady: () => void }) {
     window.scrollTo(0, 0);
   };
 
+  if (signingOut) return <LogoutScreen onConfirmed={clearSignedOutSession} onComplete={completeSignOut} />;
   if (loading) return <div className="boot-screen"><TalosMark loading /><span>Opening your workspace…</span></div>;
   if (startupError && !demo) return <StartupRecovery error={startupError} retryable={startupRetryable} busy={startupRetrying} onRetry={() => void fetchAuth().catch(() => {})} />;
   if (adminSetup) return <GitHubAdminSetup oauthConfigured={auth?.oauthConfigured ?? false} setupRequired={setupRequired.current} error={error} notice={notice?.message ?? ""} onConfigured={fetchAuth} />;
@@ -649,10 +679,10 @@ function App({ onReady }: { onReady: () => void }) {
     {setupOpen && <GitHubSetupDialog onClose={() => setSetupOpen(false)} onConfigured={fetchAuth} />}
   </>;
 
-  return <AccountSetupGate demo={demo} workspace={workspace} projectCount={projects.length} appConfigured={auth?.appConfigured ?? false}
+  return <><AccountSetupGate demo={demo} workspace={workspace} projectCount={projects.length} appConfigured={auth?.appConfigured ?? false}
     login={auth?.login ?? "GitHub"} workspaces={workspaces} switchingWorkspace={switchingWorkspace} error={error} notice={notice?.message ?? ""}
     onHome={() => switchView("overview")} onCreate={createWorkspace} onSelect={selectWorkspace} onRepositories={chooseRepositories} onConfigure={configureGitHub} onSignOut={signOut}
-    appearance={<ThemeSwitcher theme={theme} />} dialogs={accountDialogs}>
+    appearance={<ThemeSwitcher theme={theme} />} dialogs={null}>
     <div className="app-shell">
       <a className="skip-link" href="#workspace-content">Skip to content</a>
       <aside ref={mobileRef} className={`sidebar ${drawer === "mobile" ? "mobile-open" : ""}`} role={drawer === "mobile" ? "dialog" : undefined} aria-modal={drawer === "mobile" ? true : undefined} aria-label="Workspace navigation" tabIndex={-1}>
@@ -750,7 +780,6 @@ function App({ onReady }: { onReady: () => void }) {
         <div className="assistant-foot assistant-provider-settings"><span>{demo ? "Read-only demo · Observed facts" : aiStatus?.enabled ? `${aiProviders.find((provider) => provider.id === aiStatus.provider)?.name ?? "AI"} · ${aiStatus.model}` : "Observed facts · AI provider not enabled"}</span><button className="text-link" onClick={() => switchView("settings")}><Settings2 size={12} /> Configure AI provider</button></div>
       </aside>
 
-      {accountDialogs}
       {dispatchWorkflow && <DispatchModal workflow={dispatchWorkflow} branches={branches} environments={environments} branchLoading={branchLoading} defaultBranch={projects.find((item) => item.id === dispatchWorkflow.projectId)?.defaultBranch ?? activeProject?.defaultBranch ?? "main"} demo={demo} onClose={() => setDispatchWorkflow(null)} onSubmit={submitDispatch} />}
       {selectedRun && <RunDrawer run={selectedRun} details={runDetails} loading={runLoading} demo={demo} onClose={() => setSelectedRun(null)} onAction={(action) => void runAction(selectedRun, action)} />}
       {commandOpen && <CommandPalette onClose={() => setCommandOpen(false)} commands={[
@@ -760,7 +789,7 @@ function App({ onReady }: { onReady: () => void }) {
         ...displayWorkflows.map((workflow) => ({ id: `workflow-${workflow.projectId}-${workflow.id}`, label: workflow.name, detail: `Workflow · ${workflow.path}`, icon: <WorkflowIcon size={17} />, action: () => switchView("workflows") })),
       ]} />}
     </div>
-  </AccountSetupGate>;
+  </AccountSetupGate>{accountDialogs}</>;
 }
 
 function ProjectPicker({ projects, selectedId, name, onSelect }: { projects: Project[]; selectedId: string; name: string; onSelect: (id: string) => void }) {
@@ -1091,7 +1120,7 @@ function Settings({ project, demo, installUrl, onSync, theme, account, ai }: { p
       <Panel className="settings-card"><div className="eyebrow">GRANTED REPOSITORY PERMISSIONS</div><h3>GitHub App access</h3><p className="settings-description">These permissions come from the repository’s GitHub App installation.</p><div className="permission-list">{["actions", "checks", "contents", "metadata", "pull_requests"].map((key) => <div className="permission-row" key={key}><span><CheckCircle2 size={15} /> {key.replace("_", " ")}</span><code>{asText(project.permissions[key], key === "metadata" ? "read" : "not granted")}</code></div>)}</div></Panel>
       <Panel className="settings-card wide"><div className="eyebrow">SYNCHRONIZATION</div><h3>Your delivery context stays connected</h3><p className="settings-description">Talos refreshes connected repositories automatically every minute and when you return to the app. Public HTTPS installations can also receive signed GitHub webhooks for faster updates.</p><div className="sync-facts"><span><i className="green-dot" /> Automatic refresh</span><span><i className="green-dot" /> Live browser updates</span><span><i className="green-dot" /> Changes recorded in activity</span></div></Panel>
     </div>}
-    <div className="page-footnote"><LockKeyhole size={14} /> Your repository access is checked before data is loaded or actions are sent.</div>
+    <div className="page-footnote"><LockKeyhole size={14} /> Your repository access is checked before data is loaded or actions are sent. Version {applicationVersion} PST. <a className="text-link" href="/debug">Application logs <ArrowUpRight size={12} /></a></div>
   </div>;
 }
 
@@ -1153,4 +1182,4 @@ function RunDrawer({ run, details, loading, demo, onClose, onAction }: { run: Ru
   </aside></div>;
 }
 
-createRoot(document.getElementById("root")!).render(<React.StrictMode><ApplicationUpdates>{(onReady) => <App onReady={onReady} />}</ApplicationUpdates></React.StrictMode>);
+createRoot(document.getElementById("root")!).render(<React.StrictMode><ApplicationUpdates>{(onReady, onLeaving) => <App onReady={onReady} onLeaving={onLeaving} />}</ApplicationUpdates></React.StrictMode>);

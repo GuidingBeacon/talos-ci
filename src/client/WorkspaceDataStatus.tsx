@@ -45,9 +45,9 @@ export function WorkspaceDataStatus({ view, projects, loading, loaded, error, co
   if (issue) {
     title = "Repository data needs attention";
     description = issue;
-  } else if (pending) {
-    title = loaded ? "Refreshing repository data" : "Loading repository data";
-    description = loaded ? "Keeping your current data visible while Talos checks GitHub for updates." : "Fetching workflows, executions, and pull requests from your connected repositories.";
+  } else if (pending && !loaded) {
+    title = "Loading repository data";
+    description = "Fetching workflows, executions, and pull requests from your connected repositories.";
   } else if (waiting) {
     title = "Waiting for the first synchronization";
     description = "Your repository is connected. Synchronize it to discover workflows and recent activity.";
@@ -72,7 +72,7 @@ export function WorkspaceDataStatus({ view, projects, loading, loaded, error, co
   return <section className={`workspace-data-status panel ${expanded ? "expanded" : "compact"} ${issue ? "has-error" : ""}`} aria-label="Repository data status" aria-busy={pending}>
     <div className="data-status-main">
       <span className="data-status-icon"><Icon size={20} className={pending && !issue ? "spin" : undefined} aria-hidden="true" /></span>
-      <div className="data-status-copy"><h2 role="status" aria-live="polite">{title}</h2>{description && <p>{description}</p>}
+      <div className="data-status-copy"><h2 role="status" aria-live="polite">{title}</h2>{loaded && <span className="sr-only" role="status">{pending ? "Refreshing repository data. Your current data remains available." : ""}</span>}{description && <p>{description}</p>}
         {issue && loaded && <p>Showing the last loaded data. Some information may be out of date.</p>}
         <ul className="data-status-summary" aria-label="Repository data summary">
           <li><strong>{projects.length}</strong> repositor{projects.length === 1 ? "y" : "ies"} connected</li>
@@ -81,10 +81,10 @@ export function WorkspaceDataStatus({ view, projects, loading, loaded, error, co
         <p className="data-status-last-sync"><span>Auto-sync every minute</span><span aria-hidden="true"> · </span>{lastSync ? <>Last successful sync: <time dateTime={lastSync}>{syncTime(lastSync)}</time></> : "No successful synchronization yet"}</p>
       </div>
       <div className="data-status-actions">
-        {!issue && !waiting && !pending && !hasViewData && counts.workflows > 0 && (view === "overview" || view === "executions") && <button className="button primary" type="button" onClick={onWorkflows}><Workflow size={14} /> View workflows <ArrowRight size={13} /></button>}
-        <button className={`button ${issue ? "primary" : "secondary"}`} type="button" disabled={pending} onClick={onSync}><RefreshCw size={14} className={pending ? "spin" : undefined} /> {pending ? "Synchronizing…" : issue ? "Retry synchronization" : "Synchronize now"}</button>
+        {!issue && !waiting && !hasViewData && counts.workflows > 0 && (view === "overview" || view === "executions") && <button className="button primary" type="button" onClick={onWorkflows}><Workflow size={14} /> View workflows <ArrowRight size={13} /></button>}
+        <button className={`button ${issue ? "primary" : "secondary"}`} type="button" disabled={pending} onClick={onSync}><RefreshCw size={14} className={pending ? "spin" : undefined} /> {issue ? "Retry synchronization" : "Synchronize now"}</button>
         {issue && <button className="button secondary" type="button" onClick={onAccess}>Review repository access <ArrowRight size={13} /></button>}
-        {expanded && repository && !pending && <a className="text-link" href={`https://github.com/${repository.fullName}/${githubPath}`} target="_blank" rel="noreferrer"><Github size={14} /> {githubPath === "actions/new" ? "Add a workflow on GitHub" : view === "pulls" ? "View pull requests on GitHub" : "View GitHub Actions"} <ExternalLink size={12} /></a>}
+        {expanded && repository && <a className="text-link" href={`https://github.com/${repository.fullName}/${githubPath}`} target="_blank" rel="noreferrer"><Github size={14} /> {githubPath === "actions/new" ? "Add a workflow on GitHub" : view === "pulls" ? "View pull requests on GitHub" : "View GitHub Actions"} <ExternalLink size={12} /></a>}
       </div>
     </div>
     <details className="data-status-details"><summary>Repository synchronization details</summary><ul>{projects.map((project) => <li key={project.id}><div><strong>{project.fullName}</strong><span>{project.defaultBranch} · {project.sync?.status === "error" ? "Needs attention" : project.sync?.status === "syncing" ? "Synchronizing" : project.syncedAt ? "Synchronized" : "Awaiting synchronization"}</span></div><span>{project.syncedAt && <time dateTime={project.syncedAt}>{syncTime(project.syncedAt)}</time>}{project.sync?.message && <span className="data-status-project-error">{project.sync.message}</span>}</span></li>)}</ul></details>

@@ -11,7 +11,7 @@ function updateTarget(): string | null {
   return value && value.length <= 200 ? value : null;
 }
 
-export function ApplicationUpdates({ children }: { children: (onReady: () => void) => ReactNode }) {
+export function ApplicationUpdates({ children }: { children: (onReady: () => void, onLeaving: (active: boolean) => void) => ReactNode }) {
   const [restoredBuild] = useState(updateTarget);
   const [phase, setPhase] = useState<Phase>(restoredBuild ? "restoring" : "idle");
   const [unavailable, setUnavailable] = useState(false);
@@ -19,6 +19,9 @@ export function ApplicationUpdates({ children }: { children: (onReady: () => voi
   const [pageReady, setPageReady] = useState(false);
   const [serverReady, setServerReady] = useState(false);
   const [completed, setCompleted] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const leavingPage = useRef(false);
+  const onLeaving = useCallback((active: boolean) => { leavingPage.current = active; setLeaving(active); }, []);
   const retry = useRef(() => {});
   const latestVersion = useRef<ApplicationVersion | null>(null);
   const onReady = useCallback(() => setPageReady(true), []);
@@ -32,25 +35,25 @@ export function ApplicationUpdates({ children }: { children: (onReady: () => voi
     let controller: AbortController | undefined;
     const schedule = (delay: number) => { clearTimeout(timer); if (!disposed) timer = setTimeout(() => void check(), delay); };
     const begin = () => {
-      if (disposed || navigating) return;
+      if (disposed || navigating || leavingPage.current) return;
       updating = true; changedAt = Date.now(); confirmations = 0; candidate = "";
       setPhase("updating"); setCompleted(false); setSlow(false);
       schedule(750);
     };
     const check = async () => {
-      if (disposed || checking || navigating) return;
+      if (disposed || checking || navigating || leavingPage.current) return;
       checking = true;
       controller = new AbortController();
       const timeout = setTimeout(() => controller?.abort(), 5000);
       try {
-        const response = await fetch("/api/version", { cache: "no-store", signal: controller.signal });
-        if (disposed) return;
+        const response = await fetch("/hello", { cache: "no-store", signal: controller.signal });
+        if (disposed || leavingPage.current) return;
         // An older server may not have this endpoint yet. Keep the current app usable.
         if (response.status === 404 && !restoredBuild && !updating) { setUnavailable(false); return; }
         if (!response.ok) throw new Error("Server unavailable");
         const version: unknown = await response.json();
         if (!isApplicationVersion(version)) throw new Error("Version unavailable");
-        if (disposed) return;
+        if (disposed || leavingPage.current) return;
         latestVersion.current = version;
         setUnavailable(false);
         // A stale HTML/JS response must not cause an automatic reload loop.
@@ -80,6 +83,7 @@ export function ApplicationUpdates({ children }: { children: (onReady: () => voi
     retry.current = () => void check();
     const onVisible = () => { if (document.visibilityState === "visible") void check(); };
     const beforeFullReload = () => {
+      if (leavingPage.current) return;
       // Vite reloads immediately for configuration changes. Carry the update
       // state into the new page and ensure that page is Overview.
       begin();
@@ -111,10 +115,10 @@ export function ApplicationUpdates({ children }: { children: (onReady: () => voi
     setPhase("idle"); setCompleted(true);
   }, [phase, pageReady, serverReady]);
 
-  const blocked = phase === "updating" || phase === "reload-failed";
+  const blocked = !leaving && (phase === "updating" || phase === "reload-failed");
   return <>
-    {!blocked && <div className="application-content" inert={phase === "restoring"} aria-hidden={phase === "restoring" || undefined}>{children(onReady)}</div>}
-    {phase !== "idle" && <main className="application-update-screen" aria-labelledby="application-update-title" aria-busy={phase !== "reload-failed"}>
+    {!blocked && <div className="application-content" inert={!leaving && phase === "restoring"} aria-hidden={!leaving && phase === "restoring" || undefined}>{children(onReady, onLeaving)}</div>}
+    {!leaving && phase !== "idle" && <main className="application-update-screen" aria-labelledby="application-update-title" aria-busy={phase !== "reload-failed"}>
       <section className="application-update-card">
         <TalosMark loading={phase !== "reload-failed"} />
         <div className="eyebrow">APPLICATION UPDATE</div>
@@ -128,7 +132,7 @@ export function ApplicationUpdates({ children }: { children: (onReady: () => voi
         {phase === "reload-failed" ? <button className="button primary" onClick={() => reloadHome(latestVersion.current?.buildId ?? applicationBuildId)}>Reload Overview <ArrowRight size={15} /></button> : (unavailable || slow) && <div className="application-update-retry"><p>{slow ? "This is taking longer than usual. We’re still checking for the update." : "Your account and repository connections are kept."}</p><button className="button secondary" onClick={() => retry.current()}><RefreshCw size={14} /> Check again</button></div>}
       </section>
     </main>}
-    {phase === "idle" && (unavailable || completed) && <div className={`application-update-notice ${unavailable ? "reconnecting" : ""}`} role="status">
+    {!leaving && phase === "idle" && (unavailable || completed) && <div className={`application-update-notice ${unavailable ? "reconnecting" : ""}`} role="status">
       {unavailable ? <AlertCircle size={18} /> : <CheckCircle2 size={18} />}
       <div><strong>{unavailable ? "Connection interrupted" : "Talos is up to date"}</strong><p>{unavailable ? "Reconnecting to Talos. Your current page is still available." : "The application has been updated. You’re back on the home page."}</p></div>
       {unavailable ? <button className="icon-button" aria-label="Retry connection" onClick={() => retry.current()}><RefreshCw size={16} /></button> : <button className="icon-button" aria-label="Dismiss update notification" onClick={() => setCompleted(false)}><X size={16} /></button>}

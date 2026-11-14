@@ -10,6 +10,7 @@ export function StartupRecovery({ error, retryable, busy, onRetry }: { error: st
       <div className="error-notice startup-recovery-error" role="alert"><AlertCircle size={17} /><span>{error}</span></div>
       <p>{retryable ? "We’re checking again automatically. Your account and repository connections are kept." : "Try loading the page again. If the problem continues, your Talos administrator can check the server logs."}</p>
       <button className="button primary" disabled={busy} aria-busy={busy} onClick={onRetry}>{busy ? <LoaderCircle size={15} className="spin" /> : <RefreshCw size={15} />} {busy ? "Connecting…" : "Try again"}</button>
+      <a className="text-link startup-diagnostics-link" href="/debug">Open diagnostics</a>
     </section>
   </main>;
 }

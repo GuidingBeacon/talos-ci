@@ -23,6 +23,7 @@
 .startup-recovery-error { margin: 18px 0; font-size: 12px; line-height: 1.8; }
 .startup-recovery-error > svg { flex-shrink: 0; }
 .startup-recovery-screen .application-update-card > .button { margin-top: 22px; }
+.startup-diagnostics-link { display: inline-flex; margin: 20px 0 0 16px; font-size: 12px; }
 @media (max-width: 600px) {
   .application-update-card { padding: 26px 22px; }
   .application-update-card h1 { font-size: 23px; }

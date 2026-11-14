@@ -1,12 +1,12 @@
 import test, { after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { api, ApiError, setWorkspaceScope } from "./api.js";
+import { api, ApiError, setAuthRedirectEnabled, setWorkspaceScope } from "./api.js";
 
 const realFetch = globalThis.fetch;
 let calls: { url: string; init?: RequestInit }[] = [];
 let response: () => Response;
 beforeEach(() => {
-  calls = []; setWorkspaceScope("");
+  calls = []; setWorkspaceScope(""); setAuthRedirectEnabled(true);
   response = () => Response.json({ connected: true });
   globalThis.fetch = async (input, init) => { calls.push({ url: String(input), init }); return response(); };
 });
@@ -51,6 +51,19 @@ test("network failures are actionable without automatically replaying a write", 
   assert.equal(calls[0]!.init?.method, "POST");
 });
 
+test("installation errors preserve the code and repository context needed to guide access recovery", async () => {
+  const payload = { error: "Install the App for this repository.", code: "APP_NOT_INSTALLED", installUrl: "https://github.com/apps/talos/installations/new", repository: { fullName: "sooperset/mcp-atlassian", private: false } };
+  response = () => Response.json(payload, { status: 403 });
+  await assert.rejects(api("/api/projects", { method: "POST", body: JSON.stringify({ url: "https://github.com/sooperset/mcp-atlassian.git" }) }), (error: unknown) => {
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.code, "APP_NOT_INSTALLED");
+    assert.deepEqual(error.details, payload);
+    assert.equal(error.retryable, false);
+    return true;
+  });
+  assert.equal(calls.length, 1, "access failures require user action before retrying");
+});
+
 test("malformed successful responses cannot masquerade as a valid account bootstrap", async () => {
   for (const value of ["<html>wrong server</html>", "null", "7"]) {
     response = () => new Response(value, { status: 200 });
@@ -76,4 +89,22 @@ test("caller cancellation stays cancelled rather than becoming a retryable conne
   response = () => { throw abort; };
   await assert.rejects(api("/api/bootstrap", { signal: controller.signal }), (error: unknown) => error === abort);
   assert.equal(calls.length, 1);
+});
+
+test("late unauthorized reads cannot bypass a controlled logout transition; normal unauthorized requests still redirect", async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const redirected: string[] = [];
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { location: { assign: (path: string) => redirected.push(path) } } });
+  try {
+    response = () => Response.json({ error: "Sign in required." }, { status: 401 });
+    setAuthRedirectEnabled(false);
+    await assert.rejects(api("/api/projects/demo/runs"), (error: unknown) => error instanceof ApiError && error.status === 401);
+    assert.deepEqual(redirected, []);
+    setAuthRedirectEnabled(true);
+    await assert.rejects(api("/api/projects/demo/runs"), ApiError);
+    assert.deepEqual(redirected, ["/"]);
+  } finally {
+    setAuthRedirectEnabled(true);
+    if (descriptor) Object.defineProperty(globalThis, "window", descriptor); else Reflect.deleteProperty(globalThis, "window");
+  }
 });

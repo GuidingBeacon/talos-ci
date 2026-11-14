@@ -79,14 +79,18 @@ async function workspace(cookie: string, name: string): Promise<Workspace> {
 }
 
 test("application version is public, stable for this process, uncached, and contains no account or credential data", async () => {
-  const first = await call("/api/version");
+  const first = await call("/hello");
   assert.equal(first.status, 200);
   assert.equal(first.headers.get("cache-control"), "no-store");
-  const version = await first.json() as { buildId: string; instanceId: string };
+  const version = await first.json() as { version: string; timezone: string; buildId: string; instanceId: string };
+  assert.match(version.version, /^\d{2}\.\d{2}\.\d{4}-\d{2}-\d{2}$/);
+  assert.equal(version.timezone, "PST");
   assert.equal(version.buildId, "development");
   assert.match(version.instanceId, /^[0-9a-f-]{36}$/);
-  assert.deepEqual(Object.keys(version).sort(), ["buildId", "instanceId"]);
-  assert.deepEqual(await (await call("/api/version")).json(), version);
+  assert.deepEqual(Object.keys(version).sort(), ["buildId", "instanceId", "timezone", "version"]);
+  assert.deepEqual(await (await call("/hello")).json(), version);
+  assert.deepEqual(await (await call("/api/version")).json(), version, "older open clients can still use the compatibility alias");
+  assert.equal((await call("/hello/")).headers.get("cache-control"), "no-store");
   assert.equal(calls.length, 0, "version checks never contact GitHub");
   assert.equal((await call("/api/bootstrap")).status, 401, "workspace data remains private");
 });
@@ -231,6 +235,24 @@ test("workspaces validate names, persist the chosen scope, and prevent access or
   assert.equal(calls.length, 0, "unauthorized workspace scope must fail before querying GitHub");
   assert.equal(bootstrap.headers.get("cache-control"), "no-store");
   assert.equal((await call("/api/workspaces", alice.cookie, { method: "POST", headers: { Origin: "https://untrusted.example" }, body: JSON.stringify({ name: "Cross site" }) })).status, 403);
+});
+
+test("a missing App installation returns access-recovery context without connecting or synchronizing the repository", async () => {
+  const alice = session("alice");
+  const target = await workspace(alice.cookie, "Needs access");
+  for (const isPrivate of [true, false]) {
+    calls = [];
+    override = ({ url }) => url.pathname === "/repos/acme/api/installation" ? Response.json({ message: "Not Found" }, { status: 404 }) : url.pathname === "/repos/acme/api" ? Response.json({ ...repository, private: isPrivate }) : undefined;
+    const response = await call("/api/projects", alice.cookie, { method: "POST", headers: { "X-Workspace-Id": target.id }, body: JSON.stringify({ url: "https://github.com/acme/api.git" }) });
+    assert.equal(response.status, 403);
+    const error = await response.json() as { code: string; installUrl: string; repository: unknown };
+    assert.equal(error.code, "APP_NOT_INSTALLED");
+    assert.equal(error.installUrl, "https://github.com/apps/talos-test-app/installations/new");
+    assert.deepEqual(error.repository, { owner: "acme", name: "api", fullName: "acme/api", private: isPrivate });
+    assert.deepEqual(calls.map(({ url }) => url.pathname), ["/repos/acme/api", "/repos/acme/api/installation"]);
+    assert.equal((db.prepare("SELECT count(*) AS count FROM projects").get() as { count: number }).count, 0);
+    assert.equal((db.prepare("SELECT count(*) AS count FROM workspace_projects").get() as { count: number }).count, 0);
+  }
 });
 
 test("two users can connect the same permitted repository; removing one workspace link preserves the others", async () => {

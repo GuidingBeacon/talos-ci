@@ -1,4 +1,5 @@
 import "dotenv/config";
+import "./instrumentation.js";
 import express from "express";
 import cookieParser from "cookie-parser";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -23,11 +24,13 @@ import {
   type ProjectRow,
 } from "./integrations.js";
 import { parseRepositoryUrl } from "../shared/repository.js";
-import { applicationBuildId } from "../shared/application.js";
+import { applicationBuildId, applicationVersion } from "../shared/application.js";
 import type { WorkflowDefinition } from "../shared/workflow.js";
 
 import { accountRoutes } from "./account-routes.js";
 import { aiRoutes } from "./ai-routes.js";
+import { debugRoutes } from "./debug-routes.js";
+import { writeLog } from "./logging.js";
 import { appOrigin, canConfigureLocally, githubAppConfigured, githubSetting, installUrl, oauthCallbackUrl } from "./configuration.js";
 import { accessibleProjects, listWorkspaces, ownedWorkspace, workspaceProjects, linkProject, unlinkProject } from "./workspaces.js";
 
@@ -47,13 +50,28 @@ declare global {
 
 app.use(cookieParser());
 app.use((request, response, next) => {
+  const requestId = randomUUID(), started = Date.now();
+  response.locals.requestId = requestId;
+  response.set("X-Request-Id", requestId);
+  let recorded = false;
+  const record = () => {
+    if (recorded) return;
+    recorded = true;
+    const status = response.writableFinished ? response.statusCode : 499;
+    if (request.path.startsWith("/api/debug") && status < 400) return;
+    writeLog(status >= 500 ? "error" : status >= 400 ? "warn" : "info", "http", `${request.method} ${request.path}`, { requestId, status, durationMs: Date.now() - started });
+  };
+  response.on("finish", record); response.on("close", record);
+  next();
+});
+app.use((request, response, next) => {
   response.set({
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "X-Frame-Options": "DENY",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
   });
-  if (request.path.startsWith("/api/") || request.path.startsWith("/auth/") || request.path === "/events") response.set("Cache-Control", "no-store");
+  if (request.path.startsWith("/api/") || request.path.startsWith("/auth/") || request.path === "/events" || request.path === "/hello") response.set("Cache-Control", "no-store");
   if (process.env.NODE_ENV === "production") {
     response.set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://github.com");
   }
@@ -75,6 +93,7 @@ app.use((request, response, next) => {
 });
 app.use(accountRoutes);
 app.use(aiRoutes);
+app.use(debugRoutes);
 
 function consumeOAuthState(value: string | undefined, cookieValue: string | undefined): { code_verifier: string | null } | undefined {
   if (!value || !cookieValue || value !== cookieValue) return undefined;
@@ -168,7 +187,7 @@ app.get("/auth/status", (request, response) => {
 });
 
 app.get("/healthz", (_request, response) => response.json({ status: "ok", service: "talos" }));
-app.get("/api/version", (_request, response) => response.json({ buildId: applicationBuildId, instanceId }));
+app.get(["/hello", "/api/version"], (_request, response) => response.set("Cache-Control", "no-store").json({ version: applicationVersion, timezone: "PST", buildId: applicationBuildId, instanceId }));
 
 app.get("/auth/github", (request, response, next) => {
   if (!oauthConfigured()) {
@@ -266,6 +285,7 @@ app.post("/api/projects", requireUser, async (request, response, next) => {
           error: `No GitHub App installation was found for ${repository.fullName}. Install the App on this repository, then retry. The clone URL does not grant access.`,
           code: "APP_NOT_INSTALLED",
           installUrl: installUrl(),
+          repository: { ...repository, private: userRepository.private === true },
         });
         return;
       }
@@ -556,6 +576,7 @@ app.use("/api", (_request, response) => response.status(404).json({ error: "API 
 
 if (process.env.NODE_ENV === "production") {
   const webPath = resolve(process.cwd(), "dist");
+  app.get(["/debug", "/debug/", "/debug.html"], (_request, response) => { response.set("Cache-Control", "no-store"); response.sendFile(resolve(webPath, "debug.html")); });
   app.use(express.static(webPath, { index: false, maxAge: "1h" }));
   app.get(/.*/, (_request, response) => { response.set("Cache-Control", "no-store"); response.sendFile(resolve(webPath, "index.html")); });
 }
@@ -563,7 +584,7 @@ if (process.env.NODE_ENV === "production") {
 app.use((error: unknown, request: express.Request, response: express.Response, _next: express.NextFunction) => {
   const result = safeError(error);
   if (error instanceof GitHubError && error.status === 401 && request.user) clearSession(response, request);
-  if (result.status >= 500) console.error("Request failed", { message: result.message, code: result.code });
+  if (result.status >= 500) console.error("Request failed", { requestId: response.locals.requestId, method: request.method, path: request.path, error, code: result.code });
   response.status(result.status).json({ error: result.message, ...(result.code ? { code: result.code } : {}) });
 });
 
