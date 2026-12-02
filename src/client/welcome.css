@@ -15,6 +15,7 @@
 .welcome-buttons .button { min-height: 44px; padding: 0 20px; font-size: 12px; }
 .welcome-buttons .button.secondary { background: var(--raised); border-color: var(--line-strong); }
 .welcome-buttons .button.secondary:hover { background: var(--hover); }
+.welcome-demo-note { margin-top: 9px; color: var(--muted); font-size: 10px; }
 .welcome-setup { max-width: 420px; padding: 14px 16px; margin-top: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
 .welcome-setup > p { color: var(--muted); font-size: 11px; line-height: 1.7; }
 .welcome-setup > .text-link { margin-top: 9px; font-size: 11px; }

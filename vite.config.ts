@@ -34,10 +34,14 @@ const apiProxy: ProxyOptions = {
   },
 };
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   customLogger: logger,
-  build: { rollupOptions: { input: { main: resolve("index.html"), debug: resolve("debug.html") } } },
-  define: { __TALOS_BUILD_ID__: JSON.stringify(process.env.TALOS_BUILD_ID ?? "development"), __TALOS_BUILD_VERSION__: JSON.stringify(process.env.TALOS_BUILD_VERSION ?? formatApplicationVersion()) },
+  base: mode === "pages" ? "./" : "/",
+  build: {
+    outDir: mode === "pages" ? "dist-pages" : "dist",
+    rollupOptions: { input: mode === "pages" ? resolve("index.html") : { main: resolve("index.html"), debug: resolve("debug.html") } },
+  },
+  define: { __TALOS_STATIC_DEMO__: mode === "pages", __TALOS_BUILD_ID__: JSON.stringify(process.env.TALOS_BUILD_ID ?? "development"), __TALOS_BUILD_VERSION__: JSON.stringify(process.env.TALOS_BUILD_VERSION ?? formatApplicationVersion()) },
   plugins: [react(), {
     name: "talos-application-updates",
     apply: "serve",
@@ -60,4 +64,4 @@ export default defineConfig({
   server: {
     proxy: Object.fromEntries(["/api", "/auth", "/events", "/webhooks", "/hello"].map((path) => [path, apiProxy])),
   },
-});
+}));

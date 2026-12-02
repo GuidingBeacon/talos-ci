@@ -1,8 +1,14 @@
 # Talos
 
-*GitHub-connected CI orchestration*
+*GitHub Actions workspace*
 
 Talos is a TypeScript GitHub Actions workspace. GitHub remains the execution engine: Talos discovers repository YAML and GitHub state, sends supported dispatches to GitHub, and reconciles the resulting runs.
+
+## Public demo
+
+[Explore Talos on GitHub Pages](https://guidingbeacon.github.io/talos-ci/). The demo uses sample workflows, executions, and pull requests. GitHub sign-in, live repository data, and workflow actions require a Talos server.
+
+Pushes to `main` publish the static demo through `.github/workflows/pages.yml` when the repository’s Pages source is set to **GitHub Actions**. `npm run build:pages` builds the same static files into `dist-pages/`.
 
 ## Architecture
 
@@ -31,7 +37,7 @@ The default callback URL is `http://localhost:5173/auth/github/callback`; Vite p
 
 The App requests Actions **read and write**, Contents **read**, Pull requests **read**, Checks **read**, and Metadata **read**. Add Contents **write** and Pull requests **write** in GitHub only if you want Talos to prepare a reviewed PR enabling manual dispatch. For public HTTPS origins, the wizard configures webhooks for `workflow_run`, `workflow_job`, `pull_request`, `check_run`, `check_suite`, and `push`. Local setup omits webhook configuration and event subscriptions entirely because GitHub rejects localhost webhook URLs even when inactive; it uses automatic reconciliation polling instead. After moving to a public HTTPS origin, add the webhook URL, matching secret, and event subscriptions in GitHub App settings. If you encountered a manifest error, return to `/setup/github` and start **Create app on GitHub** again to send a fresh manifest.
 
-The home page shows the account setup sequence: **Log in → Set up organization → Connect repository**. The organization name labels a workspace owned by the signed-in account; it does not create a GitHub organization or shared team membership. GitHub organization selection and repository grants happen on GitHub during App installation. The home-page CI window is a non-interactive example with animated running indicators. **Demo login** opens the usable demo workspace. Demo mode remains labeled, read-only, and never sends fixture actions to GitHub.
+The home page shows the account setup sequence: **Sign in → Set up organization → Connect repository**. The organization name labels a workspace owned by the signed-in account; it does not create a GitHub organization or shared team membership. GitHub organization selection and repository grants happen on GitHub during App installation. The home-page CI window uses sample data; choosing **Explore this failure** opens that run in the read-only demo workspace. **View demo** opens the same workspace without requiring GitHub sign-in. Demo mode remains labeled, read-only, and never sends fixture actions to GitHub.
 
 ## AI provider setup
 
