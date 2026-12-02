@@ -57,6 +57,8 @@
 .delivery-preview-run-copy > strong > small { color: var(--muted); font-size: 10px; }
 .delivery-preview-run-copy > span { display: flex; align-items: center; gap: 3px; overflow: hidden; color: var(--muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
 .delivery-preview-run-copy > span > svg { flex-shrink: 0; }
+.delivery-preview-run-action { display: inline-flex; align-items: center; justify-self: start; gap: 4px; padding: 0; color: var(--blue); background: transparent; border: 0; font-size: 9px; cursor: pointer; }
+.delivery-preview-run-action:hover { color: var(--ink-strong); text-decoration: underline; }
 .delivery-preview-run-time { display: grid; flex-shrink: 0; gap: 5px; color: var(--text-secondary); font-size: 9px; text-align: right; }
 .delivery-preview-run-time > small { color: var(--muted); font-size: 8px; }
 .delivery-preview-run-state { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; gap: 4px; min-width: 66px; padding: 3px 6px; color: var(--muted); background: var(--raised); border-radius: 999px; font-size: 9px; white-space: nowrap; }

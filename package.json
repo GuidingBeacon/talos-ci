@@ -9,6 +9,7 @@
     "dev:server": "tsx watch src/server/index.ts",
     "dev:web": "vite --host 0.0.0.0",
     "build": "node scripts/build.mjs",
+    "build:pages": "vite build --mode pages",
     "start": "node dist-server/index.js",
     "test": "tsx --test src/**/*.test.ts"
   },

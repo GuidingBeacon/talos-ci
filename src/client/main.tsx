@@ -39,7 +39,7 @@ import "./workspace-data-status.css";
 import "./welcome.css";
 import "./delivery-preview.css";
 
-installBrowserLogging();
+if (!__TALOS_STATIC_DEMO__) installBrowserLogging();
 
 type View = "overview" | "executions" | "workflows" | "pulls" | "activity" | "settings";
 type JsonRecord = Record<string, unknown>;
@@ -197,7 +197,7 @@ function ErrorNotice({ text, onDismiss }: { text: string; onDismiss?: () => void
 }
 
 function App({ onReady, onLeaving }: { onReady: () => void; onLeaving: (active: boolean) => void }) {
-  const adminSetup = window.location.pathname === "/setup/github";
+  const adminSetup = !__TALOS_STATIC_DEMO__ && window.location.pathname === "/setup/github";
   const setupRequired = useRef(new URL(window.location.href).searchParams.get("setup") === "required");
   const resumeRepositorySetup = useRef(new URL(window.location.href).searchParams.get("installation") === "updated");
   const theme = useTheme();
@@ -216,7 +216,7 @@ function App({ onReady, onLeaving }: { onReady: () => void; onLeaving: (active: 
   const [dataset, setDataset] = useState<Dataset>(emptyData);
   const [dataLoad, setDataLoad] = useState<WorkspaceDataLoad>({ key: "", status: "loading", loadedAt: null, message: "" });
   const [allOverview, setAllOverview] = useState<{ runs: Run[]; pulls: Pull[] }>({ runs: [], pulls: [] });
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!__TALOS_STATIC_DEMO__);
   const [signingOut, setSigningOut] = useState(false);
   const logoutStarted = useRef(false);
   const [startupError, setStartupError] = useState("");
@@ -381,7 +381,7 @@ function App({ onReady, onLeaving }: { onReady: () => void; onLeaving: (active: 
   const workspaceRefresh = useMemo(() => createRefreshQueue(readWorkspace), [readWorkspace]);
   const loadWorkspace = workspaceRefresh.request;
 
-  useEffect(() => { void fetchAuth().catch(() => {}); }, [fetchAuth]);
+  useEffect(() => { if (!__TALOS_STATIC_DEMO__) void fetchAuth().catch(() => {}); }, [fetchAuth]);
   useEffect(() => {
     if (!startupError || !startupRetryable || demo) return;
     const retry = () => { if (document.visibilityState === "visible") void fetchAuth().catch(() => {}); };
@@ -403,6 +403,7 @@ function App({ onReady, onLeaving }: { onReady: () => void; onLeaving: (active: 
     setAssistantAnswer(""); setAIAnswer(null); setAssistantError(""); setAssistantBusy(false);
   }, [workspace?.id, selectedId, selectedRun?.id, demo]);
   useEffect(() => {
+    if (__TALOS_STATIC_DEMO__) return;
     const url = new URL(window.location.href);
     const setup = url.searchParams.get("setup");
     const connection = url.searchParams.get("connection");
@@ -627,7 +628,7 @@ function App({ onReady, onLeaving }: { onReady: () => void; onLeaving: (active: 
       const checks = blockedPull.checks?.filter((check) => check.conclusion === "failure").map((check) => asText(check.name, "failed check")) ?? [];
       setAssistantAnswer(`Observed: PR #${blockedPull.number} "${blockedPull.title}"${checks.length ? ` has failing checks: ${checks.join(", ")}` : ""}${blockedPull.mergeable === false ? " and GitHub reports merge conflicts." : ""}${blockedPull.mergeable === null ? " GitHub has not reported mergeability yet." : ""} Branch-protection requirements may not be visible to this App.`);
     } else {
-      setAssistantAnswer(demo ? "Demo mode shows observed GitHub facts and does not send requests to AI providers. Sign in and configure a provider in Settings to use AI with your repositories." : "Configure and enable an AI provider in Settings to ask questions about your workspace. I can still summarize synchronized GitHub facts about failed runs and blocked pull requests.");
+      setAssistantAnswer(demo ? "Try asking about the failed execution or the blocked pull request in this sample workspace." : "Configure and enable an AI provider in Settings to ask questions about your workspace. I can still summarize synchronized GitHub facts about failed runs and blocked pull requests.");
     }
     setAssistantQuestion("");
   };
@@ -659,7 +660,7 @@ function App({ onReady, onLeaving }: { onReady: () => void; onLeaving: (active: 
   if (startupError && !demo) return <StartupRecovery error={startupError} retryable={startupRetryable} busy={startupRetrying} onRetry={() => void fetchAuth().catch(() => {})} />;
   if (adminSetup) return <GitHubAdminSetup oauthConfigured={auth?.oauthConfigured ?? false} setupRequired={setupRequired.current} error={error} notice={notice?.message ?? ""} onConfigured={fetchAuth} />;
   if (!auth?.connected && !demo) return <Welcome loginSetup={auth && !auth.oauthConfigured ? auth.canConfigureLocally ? "local" : "admin" : null} error={error} notice={notice?.message ?? ""} onDemo={() => openDemo()} preview={
-      <DeliveryPreview runs={demoRuns} pullCount={demoPulls.length} workflowCount={demoWorkflows.length} />
+      <DeliveryPreview runs={demoRuns} pullCount={demoPulls.length} workflowCount={demoWorkflows.length} onExploreFailure={(runId) => openDemo("executions", demoRuns.find((run) => run.id === runId), "failure")} />
     } />;
 
   const runsForOverview = !dataAvailable ? [] : selectedId === "all" && !demo ? allOverview.runs : displayRuns;
@@ -688,7 +689,7 @@ function App({ onReady, onLeaving }: { onReady: () => void; onLeaving: (active: 
       <aside ref={mobileRef} className={`sidebar ${drawer === "mobile" ? "mobile-open" : ""}`} role={drawer === "mobile" ? "dialog" : undefined} aria-modal={drawer === "mobile" ? true : undefined} aria-label="Workspace navigation" tabIndex={-1}>
         <div className="brand"><button type="button" className="brand-home" onClick={() => switchView("overview")} aria-label={`${APP_NAME} overview`}><TalosMark /><span>{APP_NAME}</span></button><span className="brand-beta">BETA</span><IconButton label="Close menu" onClick={() => setDrawer(null)}><X size={18} /></IconButton></div>
         {!demo && <WorkspaceSwitcher workspace={workspace} workspaces={workspaces} busy={switchingWorkspace} onSelect={(id) => void selectWorkspace(id).catch((reason) => setError(reason instanceof Error ? reason.message : "Could not switch workspace."))} onCreate={() => { setDrawer(null); setWorkspaceOpen(true); }} />}
-        <button className="sidebar-add" onClick={chooseRepositories}><Plus size={18} /><span>Add repositories</span></button>
+        {!__TALOS_STATIC_DEMO__ && <button className="sidebar-add" onClick={chooseRepositories}><Plus size={18} /><span>Add repositories</span></button>}
         <button className="sidebar-search" onClick={() => { setDrawer(null); setCommandOpen(true); }}><Search size={20} /><span>Search</span><kbd>⌘ K</kbd></button>
         <div className="side-label">WORKSPACE</div>
         <nav className="primary-nav" aria-label="Primary navigation">
@@ -735,7 +736,7 @@ function App({ onReady, onLeaving }: { onReady: () => void; onLeaving: (active: 
         <div className="workspace-scroll">
           {notice && <div className="success-notice" role="status"><CheckCircle2 size={16} /><span>{notice.message}</span>{notice.url && <a href={notice.url} target="_blank" rel="noreferrer">Open PR <ExternalLink size={12} /></a>}<button aria-label="Dismiss notification" onClick={() => setNotice(null)}><X size={14} /></button></div>}
           {error && <ErrorNotice text={error} onDismiss={() => setError("")} />}
-          {demo && <div className="workspace-demo"><span><CircleDashed size={14} /><strong>Read-only demo</strong><span>Exploring with sample data</span></span><button onClick={exitDemo}>Connect your GitHub <ArrowUpRight size={13} /></button></div>}
+          {demo && <div className="workspace-demo"><span><CircleDashed size={14} /><strong>Read-only demo</strong><span>Exploring with sample data</span></span>{!__TALOS_STATIC_DEMO__ && <button onClick={exitDemo}>Connect your GitHub <ArrowUpRight size={13} /></button>}</div>}
               <WorkspaceHeader available={dataAvailable} name={selectedProjectName} project={activeProject} runs={runsForOverview} pulls={pullsForOverview} workflows={displayWorkflows} projectCount={demo ? 1 : projects.length} onView={switchView} onAssistant={() => setDrawer("assistant")} />
               <nav className="workspace-tabs" aria-label="Repository views">{nav.map((item) => {
                 const count = item.id === "executions" ? displayRuns.length : item.id === "workflows" ? displayWorkflows.length : item.id === "pulls" ? displayPulls.length : 0;
@@ -743,7 +744,7 @@ function App({ onReady, onLeaving }: { onReady: () => void; onLeaving: (active: 
               })}</nav>
               {!demo && (view !== "settings" || dataHasError) && <WorkspaceDataStatus view={view === "settings" ? "overview" : view} projects={scopedProjects} loading={currentDataLoad.status === "loading" || busy} loaded={dataAvailable} error={currentDataLoad.message} counts={{ workflows: displayWorkflows.length, runs: displayRuns.length, pulls: displayPulls.length, activity: dataAvailable ? dataset.activity.length : 0 }} onSync={() => void refresh(true)} onWorkflows={() => switchView("workflows")} onAccess={() => switchView("settings")} />}
               {(dataAvailable || view === "settings") && <>
-              {view === "overview" && <Overview key={`${workspace?.id}:${selectedId}`} runs={runsForOverview} pulls={pullsForOverview} workflows={displayWorkflows} onView={switchView} onRun={showRun} onPull={(pull) => window.open(asText(pull.html_url), "_blank", "noopener,noreferrer")} />}
+              {view === "overview" && <Overview key={`${workspace?.id}:${selectedId}`} runs={runsForOverview} pulls={pullsForOverview} workflows={displayWorkflows} onView={switchView} onRun={showRun} onPull={(pull) => { if (__TALOS_STATIC_DEMO__) switchView("pulls"); else window.open(pull.html_url, "_blank", "noopener,noreferrer"); }} />}
               {view === "executions" && <Executions runs={displayRuns} search={search} setSearch={setSearch} filter={filter} setFilter={setFilter} timeRange={timeRange} setTimeRange={setTimeRange} onRun={showRun} />}
               {view === "workflows" && <Workflows workflows={displayWorkflows} demo={demo} onLaunch={(workflow) => void openDispatch(workflow)} onPrepare={(workflow) => void prepareDispatchPR(workflow)} onOpenRun={showRun} runs={displayRuns} />}
               {view === "pulls" && <PullRequests pulls={displayPulls} runs={displayRuns} onRun={showRun} />}
@@ -765,19 +766,19 @@ function App({ onReady, onLeaving }: { onReady: () => void; onLeaving: (active: 
           <div className="assistant-section-label"><Bot size={14} /> SUGGESTED QUESTIONS</div>
           {["Why did this execution fail?", "What is blocking this PR?", "What changed since the last green run?"].map((item) => <button key={item} className="suggestion" disabled={assistantBusy} onClick={() => void answerQuestion(item)}>{item}<ArrowUpRight size={13} /></button>)}
           <div className="assistant-section-label action-label"><Zap size={14} /> CONTEXTUAL ACTIONS</div>
-          {displayRuns.find((run) => run.conclusion === "failure") && <button className="assistant-action" onClick={() => showRun(displayRuns.find((run) => run.conclusion === "failure")!)}><span><strong>Inspect failed execution</strong><small>Open jobs and the GitHub log link</small></span><ArrowRight size={14} /></button>}
-          {displayPulls.find((pull) => pull.checks?.some((check) => check.conclusion === "failure") || pull.mergeable === false) && <button className="assistant-action" onClick={() => { const pull = displayPulls.find((item) => item.checks?.some((check) => check.conclusion === "failure") || item.mergeable === false); if (pull?.html_url) window.open(pull.html_url, "_blank", "noopener,noreferrer"); }}><span><strong>Open blocked pull request</strong><small>View its checks and merge status on GitHub</small></span><ExternalLink size={13} /></button>}
-          {displayWorkflows.find((workflow) => workflow.dispatchable) && <button className="assistant-action" onClick={() => { const workflow = displayWorkflows.find((item) => item.dispatchable); if (workflow) void openDispatch(workflow); }}><span><strong>Prepare a workflow run</strong><small>Review target, inputs, and expected GitHub action</small></span><ArrowRight size={14} /></button>}
+          {displayRuns.find((run) => run.conclusion === "failure") && <button className="assistant-action" onClick={() => showRun(displayRuns.find((run) => run.conclusion === "failure")!)}><span><strong>Inspect failed execution</strong><small>{__TALOS_STATIC_DEMO__ ? "Review the sample run details" : "Open jobs and the GitHub log link"}</small></span><ArrowRight size={14} /></button>}
+          {!__TALOS_STATIC_DEMO__ && displayPulls.find((pull) => pull.checks?.some((check) => check.conclusion === "failure") || pull.mergeable === false) && <button className="assistant-action" onClick={() => { const pull = displayPulls.find((item) => item.checks?.some((check) => check.conclusion === "failure") || item.mergeable === false); if (pull?.html_url) window.open(pull.html_url, "_blank", "noopener,noreferrer"); }}><span><strong>Open blocked pull request</strong><small>View its checks and merge status on GitHub</small></span><ExternalLink size={13} /></button>}
+          {!__TALOS_STATIC_DEMO__ && displayWorkflows.find((workflow) => workflow.dispatchable) && <button className="assistant-action" onClick={() => { const workflow = displayWorkflows.find((item) => item.dispatchable); if (workflow) void openDispatch(workflow); }}><span><strong>Prepare a workflow run</strong><small>Review target, inputs, and expected GitHub action</small></span><ArrowRight size={14} /></button>}
           {assistantBusy && <div className="assistant-ai-loading" role="status"><LoaderCircle size={16} className="spin" /> Asking your AI provider…</div>}
           {assistantError && <div className="error-notice" role="alert"><AlertCircle size={16} /><span>{assistantError}</span></div>}
-          {assistantAnswer && <div className="assistant-answer"><span className="fact-tag">{aiAnswer ? `AI RESPONSE · ${aiProviders.find((provider) => provider.id === aiAnswer.provider)?.name ?? aiAnswer.provider}` : "OBSERVED FACTS · NOT AI-GENERATED"}</span><p>{assistantAnswer}</p>{aiAnswer ? aiAnswer.sources.map((source, index) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer">[{index + 1}] {source.label} <ExternalLink size={12} /></a>) : <>{(selectedRun?.html_url || displayRuns.find((run) => run.conclusion === "failure")?.html_url) && <a href={selectedRun?.html_url ?? displayRuns.find((run) => run.conclusion === "failure")?.html_url} target="_blank" rel="noreferrer">Supporting GitHub run <ExternalLink size={12} /></a>}{displayPulls.find((pull) => pull.checks?.some((check) => check.conclusion === "failure") || pull.mergeable === false)?.html_url && <a href={asText(displayPulls.find((pull) => pull.checks?.some((check) => check.conclusion === "failure") || pull.mergeable === false)?.html_url)} target="_blank" rel="noreferrer">Supporting pull request <ExternalLink size={12} /></a>}</>}</div>}
+          {assistantAnswer && <div className="assistant-answer"><span className="fact-tag">{aiAnswer ? `AI RESPONSE · ${aiProviders.find((provider) => provider.id === aiAnswer.provider)?.name ?? aiAnswer.provider}` : "OBSERVED FACTS · NOT AI-GENERATED"}</span><p>{assistantAnswer}</p>{!__TALOS_STATIC_DEMO__ && (aiAnswer ? aiAnswer.sources.map((source, index) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer">[{index + 1}] {source.label} <ExternalLink size={12} /></a>) : <>{(selectedRun?.html_url || displayRuns.find((run) => run.conclusion === "failure")?.html_url) && <a href={selectedRun?.html_url ?? displayRuns.find((run) => run.conclusion === "failure")?.html_url} target="_blank" rel="noreferrer">Supporting GitHub run <ExternalLink size={12} /></a>}{displayPulls.find((pull) => pull.checks?.some((check) => check.conclusion === "failure") || pull.mergeable === false)?.html_url && <a href={asText(displayPulls.find((pull) => pull.checks?.some((check) => check.conclusion === "failure") || pull.mergeable === false)?.html_url)} target="_blank" rel="noreferrer">Supporting pull request <ExternalLink size={12} /></a>}</>)}</div>}
           {!assistantAnswer && !assistantBusy && <div className="assistant-empty"><ShieldCheck size={19} /><p>Answers use synchronized GitHub context. Missing logs or code diffs are identified as unavailable; repository content is treated as untrusted data.</p></div>}
         </div>
         <form className="assistant-input" onSubmit={(event) => { event.preventDefault(); handleAsk(); }}>
           <input value={assistantQuestion} maxLength={4000} onChange={(event) => setAssistantQuestion(event.target.value)} placeholder="Ask about this workspace…" aria-label="Ask the workspace assistant" />
           <button disabled={!assistantQuestion.trim() || assistantBusy} aria-label="Send question">{assistantBusy ? <LoaderCircle size={15} className="spin" /> : <ArrowRight size={15} />}</button>
         </form>
-        <div className="assistant-foot assistant-provider-settings"><span>{demo ? "Read-only demo · Observed facts" : aiStatus?.enabled ? `${aiProviders.find((provider) => provider.id === aiStatus.provider)?.name ?? "AI"} · ${aiStatus.model}` : "Observed facts · AI provider not enabled"}</span><button className="text-link" onClick={() => switchView("settings")}><Settings2 size={12} /> Configure AI provider</button></div>
+        <div className="assistant-foot assistant-provider-settings"><span>{demo ? "Read-only demo · Observed facts" : aiStatus?.enabled ? `${aiProviders.find((provider) => provider.id === aiStatus.provider)?.name ?? "AI"} · ${aiStatus.model}` : "Observed facts · AI provider not enabled"}</span>{!__TALOS_STATIC_DEMO__ && <button className="text-link" onClick={() => switchView("settings")}><Settings2 size={12} /> Configure AI provider</button>}</div>
       </aside>
 
       {dispatchWorkflow && <DispatchModal workflow={dispatchWorkflow} branches={branches} environments={environments} branchLoading={branchLoading} defaultBranch={projects.find((item) => item.id === dispatchWorkflow.projectId)?.defaultBranch ?? activeProject?.defaultBranch ?? "main"} demo={demo} onClose={() => setDispatchWorkflow(null)} onSubmit={submitDispatch} />}
@@ -861,7 +862,11 @@ function WorkspaceHeader({ available, name, project, projectCount, runs, pulls, 
         <div className="repository-title"><h1>{name}</h1><span className={`repo-health ${failed.length ? "attention" : runs.length ? "healthy" : "neutral"}`}><i />{failed.length ? "Needs attention" : runs.length ? "Looking good" : "Awaiting activity"}</span></div>
         <p>{project ? <><GitBranch size={13} /> {project.defaultBranch}<span>·</span></> : <>{projectCount} repositories<span>·</span></>}{available ? `${workflows.length} workflows` : "Awaiting workflow data"}<span>·</span>GitHub Actions</p>
       </div>
-      <div className="repository-actions"><button className="assistant-trigger" onClick={onAssistant} aria-label="Ask about this repository" title="Repository evidence summary"><Sparkles size={18} /></button>{project && <a className="button secondary repository-link" href={`https://github.com/${project.fullName}`} target="_blank" rel="noreferrer"><Github size={16} /> View repository <ArrowUpRight size={14} /></a>}<Button variant="primary" onClick={() => onView("workflows")}><Play size={15} /> Run workflow</Button></div>
+      <div className="repository-actions">
+        <button className="assistant-trigger" onClick={onAssistant} aria-label="Ask about this repository" title="Repository evidence summary"><Sparkles size={18} /></button>
+        {!__TALOS_STATIC_DEMO__ && project && <a className="button secondary repository-link" href={`https://github.com/${project.fullName}`} target="_blank" rel="noreferrer"><Github size={16} /> View repository <ArrowUpRight size={14} /></a>}
+        <Button variant="primary" onClick={() => onView("workflows")}>{__TALOS_STATIC_DEMO__ ? <><WorkflowIcon size={15} /> Browse workflows</> : <><Play size={15} /> Run workflow</>}</Button>
+      </div>
     </div>
     <div className="metric-grid">
       <Metric icon={<Activity size={16} />} label="Active executions" value={available ? String(active.length) : "—"} note={!available ? "Waiting for repository data" : !runs.length ? "No workflow runs yet" : active.length ? "Running or waiting" : "No runs in progress"} tone="blue" onClick={() => onView("executions", "active")} />
@@ -1080,7 +1085,7 @@ function PullRequests({ pulls, runs, onRun }: { pulls: Pull[]; runs: Run[]; onRu
       const mergeability = pull.mergeable === true ? "Mergeable" : pull.mergeable === false ? "Has conflicts" : "Mergeability unknown";
       const reviewDecision = asText(pull.review_decision, "Review status unavailable");
       return <Panel key={`${pull.projectId ?? ""}:${pull.number}`} className="pr-card">
-        <div className="pr-heading"><span className={`pr-main-icon ${failing.length ? "blocked" : ""}`}><GitPullRequest size={18} /></span><div className="pr-title-group"><a href={pull.html_url} target="_blank" rel="noreferrer" className="pr-title">{pull.title} <ExternalLink size={13} /></a><span>#{pull.number} opened by <b>{author}</b> {relativeTime(asText(pull.created_at))}{pull.projectName && <> · <b>{pull.projectName}</b></>}</span></div><span className="pr-number-state">{pull.draft ? "DRAFT" : "OPEN"}</span></div>
+        <div className="pr-heading"><span className={`pr-main-icon ${failing.length ? "blocked" : ""}`}><GitPullRequest size={18} /></span><div className="pr-title-group">{__TALOS_STATIC_DEMO__ ? <strong className="pr-title">{pull.title}</strong> : <a href={pull.html_url} target="_blank" rel="noreferrer" className="pr-title">{pull.title} <ExternalLink size={13} /></a>}<span>#{pull.number} opened by <b>{author}</b> {relativeTime(asText(pull.created_at))}{pull.projectName && <> · <b>{pull.projectName}</b></>}</span></div><span className="pr-number-state">{pull.draft ? "DRAFT" : "OPEN"}</span></div>
         <div className="pr-branches"><span><GitBranch size={13} />{head}</span><ArrowRight size={13} /><span>{asText((pull.base as JsonRecord | undefined)?.ref, "main")}</span><span className="commit-hash"><GitCommitHorizontal size={13} />{shortSha(sha)}</span></div>
         <div className="pr-labels">{(pull.labels ?? []).map((label, index) => <span key={index} className="pr-label">{asText(label.name)}</span>)}</div>
         <div className="pr-status-grid">
@@ -1090,7 +1095,7 @@ function PullRequests({ pulls, runs, onRun }: { pulls: Pull[]; runs: Run[]; onRu
           <span className="pr-status-cell" title={reviewerNames.join(", ") || "No reviewers requested"}><Initials name={reviewerNames[0] ?? "review"} /><b>{reviewerNames.length ? reviewerNames.join(", ") : "No reviewers requested"}</b></span>
         </div>
         {(failing.length > 0 || pending.length > 0 || pull.mergeable === null || pull.mergeable === false) && <div className={`blocker-note ${failing.length || pull.mergeable === false ? "blocker" : ""}`}><AlertCircle size={15} /><span>{failing.length ? `Blocking: ${failing.map((check) => asText(check.name, "A required check")).join(", ")} failed.` : pending.length ? `${pending.length} check${pending.length === 1 ? "" : "s"} still in progress.` : pull.mergeable === false ? "GitHub reports merge conflicts. Resolve them on the source branch." : "GitHub has not reported mergeability yet. It can be temporarily unknown while the comparison is recalculated."}</span></div>}
-        <div className="pr-footer"><span>{linkedRun ? <button className="text-link" onClick={() => onRun(linkedRun)}><TerminalSquare size={14} /> Latest run #{linkedRun.run_number}: {statusLabel(linkedRun)} <ArrowRight size={13} /></button> : <span className="no-linked-run">No linked workflow attempt found for this head commit.</span>}</span><a className="text-link" href={pull.html_url} target="_blank" rel="noreferrer">Open PR <ExternalLink size={13} /></a></div>
+        <div className="pr-footer"><span>{linkedRun ? <button className="text-link" onClick={() => onRun(linkedRun)}><TerminalSquare size={14} /> Latest run #{linkedRun.run_number}: {statusLabel(linkedRun)} <ArrowRight size={13} /></button> : <span className="no-linked-run">No linked workflow attempt found for this head commit.</span>}</span>{!__TALOS_STATIC_DEMO__ && <a className="text-link" href={pull.html_url} target="_blank" rel="noreferrer">Open PR <ExternalLink size={13} /></a>}</div>
       </Panel>;
     }) : <Panel className="table-empty"><EmptyState icon={<GitPullRequest size={18} />} title={pulls.length ? "No matching pull requests" : "No open pull requests"} text={pulls.length ? "Try a different search or clear the current filters." : "Open pull requests and their available check results appear here."} />{pulls.length > 0 && <Button onClick={() => { setQuery(""); setFilter("all"); }}>Clear all filters <X size={14} /></Button>}</Panel>}</div>
     <div className="page-footnote"><AlertCircle size={14} /> Required branch-protection checks and review decisions may be unavailable unless GitHub exposes them to the installed App. Unknown values are shown explicitly.</div>
@@ -1101,11 +1106,12 @@ function ActivityView({ activity }: { activity: ActivityItem[] }) {
   const sortedActivity = [...activity].sort((a, b) => new Date(asText(b.createdAt)).getTime() - new Date(asText(a.createdAt)).getTime());
   return <div className="page-content">
     <div className="page-heading"><div><div className="eyebrow">REPOSITORY + PLATFORM</div><h2>Activity</h2><p>A chronological view of observed GitHub changes and recorded platform actions.</p></div><span className="open-count"><Activity size={15} /> {activity.length} events</span></div>
-    <Panel className="activity-panel">{sortedActivity.length ? <div className="timeline">{sortedActivity.map((item, index) => <div key={`${item.projectName}-${item.createdAt}-${index}`} className="timeline-item"><span className={`timeline-marker ${item.source === "Platform" ? "platform" : ""}`}>{item.source === "Platform" ? <ShieldCheck size={13} /> : <GitCommitHorizontal size={13} />}</span><div className="timeline-copy"><strong>{item.action}</strong><span>{item.source === "Platform" ? "by" : "by"} <b>{item.actor ?? "GitHub"}</b> · {item.target}</span><small>{item.projectName && `${item.projectName} · `}{item.source ?? "GitHub"} · {relativeTime(item.createdAt)}</small></div>{item.url && <a className="icon-button" href={item.url} target="_blank" rel="noreferrer" aria-label={`Open ${item.target} on GitHub`}><ExternalLink size={14} /></a>}</div>)}</div> : <EmptyState icon={<History size={18} />} title="No recent activity" text="GitHub workflow changes and platform actions will be listed here." />}</Panel>
+    <Panel className="activity-panel">{sortedActivity.length ? <div className="timeline">{sortedActivity.map((item, index) => <div key={`${item.projectName}-${item.createdAt}-${index}`} className="timeline-item"><span className={`timeline-marker ${item.source === "Platform" ? "platform" : ""}`}>{item.source === "Platform" ? <ShieldCheck size={13} /> : <GitCommitHorizontal size={13} />}</span><div className="timeline-copy"><strong>{item.action}</strong><span>{item.source === "Platform" ? "by" : "by"} <b>{item.actor ?? "GitHub"}</b> · {item.target}</span><small>{item.projectName && `${item.projectName} · `}{item.source ?? "GitHub"} · {relativeTime(item.createdAt)}</small></div>{!__TALOS_STATIC_DEMO__ && item.url && <a className="icon-button" href={item.url} target="_blank" rel="noreferrer" aria-label={`Open ${item.target} on GitHub`}><ExternalLink size={14} /></a>}</div>)}</div> : <EmptyState icon={<History size={18} />} title="No recent activity" text="GitHub workflow changes and platform actions will be listed here." />}</Panel>
   </div>;
 }
 
 function Settings({ project, demo, installUrl, onSync, theme, account, ai }: { project: Project | null; demo: boolean; installUrl: string | null; onSync: () => void; theme: ThemeControls; account: React.ReactNode; ai: React.ReactNode }) {
+  if (__TALOS_STATIC_DEMO__) return <div className="page-content"><div className="page-heading"><h2>Settings</h2></div><AppearanceSettings theme={theme} /></div>;
   return <div className="page-content">
     <div className="page-heading"><div><div className="eyebrow">YOUR WORKSPACE, YOUR WAY</div><h2>Settings</h2><p>Manage your account, AI provider, and GitHub repository access.</p></div><Button onClick={onSync} disabled={demo || !project}><RefreshCw size={15} /> Synchronize now</Button></div>
     <div className="account-settings-grid">{account}</div>
@@ -1177,9 +1183,14 @@ function RunDrawer({ run, details, loading, demo, onClose, onAction }: { run: Ru
       const jobStatus = job.conclusion ? asText(job.conclusion) : asText(job.status, "unknown");
       return <div key={String(job.id ?? index)} className="job-detail"><div className="job-detail-heading"><span className={`job-status-dot ${statusClass(jobStatus)}`}>{statusClass(jobStatus) === "success" ? <Check size={11} /> : statusClass(jobStatus) === "failure" ? <X size={11} /> : <CircleDashed size={11} />}</span><strong>{asText(job.name, `Job ${index + 1}`)}</strong><StatusMark status={jobStatus} /></div>{typeof job.runner_name === "string" && <div className="runner-info">Runner · {job.runner_name}{typeof job.runner_group_name === "string" ? ` · ${job.runner_group_name}` : ""}</div>}{steps.length > 0 && <div className="step-detail-list">{steps.map((step, stepIndex) => <div key={String(step.number ?? stepIndex)} className="step-row"><span className={`step-icon ${statusClass(asText(step.conclusion, asText(step.status)))}`}>{step.conclusion === "success" ? <Check size={11} /> : step.conclusion === "failure" ? <X size={11} /> : <CircleDashed size={11} />}</span><span>{asText(step.name, `Step ${stepIndex + 1}`)}</span><small>{asText(step.conclusion, asText(step.status, "Not started"))}</small><small>{duration(asText(step.started_at), asText(step.completed_at))}</small></div>)}</div>}</div>;
     })}</div> : <div className="logs-availability"><TerminalSquare size={17} /><div><strong>{loading ? "Loading available job details…" : "Job details are not available yet"}</strong><p>{loading ? "Fetching jobs and step metadata from GitHub Actions." : "GitHub may not have published jobs for a newly queued or restricted run. No progress or logs are simulated."}</p></div></div>}
-    <Panel className="logs-panel"><div className="logs-panel-head"><span><TerminalSquare size={14} /> LOGS & ARTIFACTS</span><span className="unavailable-label">GITHUB-HOSTED</span></div><p>Step logs are available through GitHub Actions when GitHub exposes them for this job. Live log streaming is not provided by the GitHub REST API for all run states.</p>{run.html_url && <a className="button secondary github-run-link" href={run.html_url} target="_blank" rel="noreferrer"><Github size={14} /> Open run on GitHub <ExternalLink size={13} /></a>}{typeof remote.artifacts_url === "string" && <a className="text-link artifact-link" href={asText(remote.html_url, run.html_url)} target="_blank" rel="noreferrer"><ArrowDownToLine size={14} /> View downloadable artifacts on GitHub</a>}</Panel>
+    <Panel className="logs-panel"><div className="logs-panel-head"><span><TerminalSquare size={14} /> LOGS & ARTIFACTS</span><span className="unavailable-label">GITHUB-HOSTED</span></div><p>Step logs are available through GitHub Actions when GitHub exposes them for this job. Live log streaming is not provided by the GitHub REST API for all run states.</p>{!__TALOS_STATIC_DEMO__ && run.html_url && <a className="button secondary github-run-link" href={run.html_url} target="_blank" rel="noreferrer"><Github size={14} /> Open run on GitHub <ExternalLink size={13} /></a>}{typeof remote.artifacts_url === "string" && <a className="text-link artifact-link" href={asText(remote.html_url, run.html_url)} target="_blank" rel="noreferrer"><ArrowDownToLine size={14} /> View downloadable artifacts on GitHub</a>}</Panel>
     <div className="drawer-untrusted"><LockKeyhole size={13} /> Workflow files and logs are untrusted repository data; they are never executed by this platform.</div>
   </aside></div>;
 }
 
-createRoot(document.getElementById("root")!).render(<React.StrictMode><ApplicationUpdates>{(onReady, onLeaving) => <App onReady={onReady} onLeaving={onLeaving} />}</ApplicationUpdates></React.StrictMode>);
+function AppRoot() {
+  if (__TALOS_STATIC_DEMO__) return <App onReady={() => {}} onLeaving={() => {}} />;
+  return <ApplicationUpdates>{(onReady, onLeaving) => <App onReady={onReady} onLeaving={onLeaving} />}</ApplicationUpdates>;
+}
+
+createRoot(document.getElementById("root")!).render(<React.StrictMode><AppRoot /></React.StrictMode>);

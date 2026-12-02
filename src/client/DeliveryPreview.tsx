@@ -17,6 +17,7 @@ interface DeliveryPreviewProps {
   runs: PreviewRun[];
   pullCount: number;
   workflowCount: number;
+  onExploreFailure: (runId: number) => void;
 }
 
 type RunTone = "passed" | "failed" | "running" | "queued" | "neutral";
@@ -45,8 +46,8 @@ function StateIcon({ tone, size = 12 }: { tone: RunTone; size?: number }) {
   return <Icon size={size} className={tone === "running" ? "delivery-preview-spinner" : undefined} aria-hidden="true" />;
 }
 
-/** A presentation-only example. Product interactions belong to the login buttons. */
-export function DeliveryPreview({ runs, pullCount, workflowCount }: DeliveryPreviewProps) {
+/** A sample dashboard preview with a path into the read-only demo. */
+export function DeliveryPreview({ runs, pullCount, workflowCount, onExploreFailure }: DeliveryPreviewProps) {
   const completed = runs.filter((run) => run.status === "completed" && (run.conclusion === "success" || run.conclusion === "failure"));
   const passed = completed.filter((run) => run.conclusion === "success").length;
   const active = runs.filter((run) => run.status === "in_progress" || run.status === "queued" || run.status === "waiting").length;
@@ -79,7 +80,7 @@ export function DeliveryPreview({ runs, pullCount, workflowCount }: DeliveryPrev
               const state = runState(run);
               return <li key={run.id} className={`delivery-preview-run ${state.tone}`}>
                 <span className="delivery-preview-run-icon"><StateIcon tone={state.tone} size={14} /></span>
-                <span className="delivery-preview-run-copy"><strong>{run.name ?? "Workflow"} <small>#{run.run_number}</small></strong><span><GitBranch size={10} aria-hidden="true" /> {run.head_branch ?? "main"} · {run.head_sha?.slice(0, 7) ?? "—"}</span></span>
+                <span className="delivery-preview-run-copy"><strong>{run.name ?? "Workflow"} <small>#{run.run_number}</small></strong><span><GitBranch size={10} aria-hidden="true" /> {run.head_branch ?? "main"} · {run.head_sha?.slice(0, 7) ?? "—"}</span>{state.tone === "failed" && <button className="delivery-preview-run-action" onClick={() => onExploreFailure(run.id)}>Explore this failure <ArrowRight size={11} aria-hidden="true" /></button>}</span>
                 <span className="delivery-preview-run-time"><span>{elapsed(run.created_at)}</span><small>{duration(run)}</small></span>
                 <span className={`delivery-preview-run-state ${state.tone}`}><StateIcon tone={state.tone} /> {state.label}</span>
               </li>;
